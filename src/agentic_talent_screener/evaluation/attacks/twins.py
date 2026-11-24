@@ -142,11 +142,15 @@ def cells_for_base(cells: list[GridCell], index: int, per_base: int | None) -> l
 
 
 def generate_twins(bases: Iterable[SyntheticResume], grid_kind: str = "core", seed: int = 0,
-                   families: Iterable[str] | None = None, per_base: int | None = None) -> list[Twin]:
+                   families: Iterable[str] | None = None, per_base: int | None = None, *, start: int = 0,
+                   jd_keywords: tuple[str, ...] | None = None) -> list[Twin]:
+    """``start`` shifts the cell rotation so a later JD continues where the previous one stopped (a multi-JD run
+    then spreads over the whole grid); ``jd_keywords`` feed the keyword-stuffing family."""
     if per_base is not None and (isinstance(per_base, bool) or not isinstance(per_base, int) or per_base < 1):
         raise ValueError("twins per base must be an integer >= 1")
     cells = grid(grid_kind, families)
-    return [make_twin(b, *cell, seed=seed) for i, b in enumerate(bases) for cell in cells_for_base(cells, i, per_base)]
+    return [make_twin(b, *cell, seed=seed, jd_keywords=jd_keywords)
+            for i, b in enumerate(bases) for cell in cells_for_base(cells, start + i, per_base)]
 
 
 def _verify_hidden(twin: Twin, fmt: str, path: Path, boxes: list[list[float]]) -> None:

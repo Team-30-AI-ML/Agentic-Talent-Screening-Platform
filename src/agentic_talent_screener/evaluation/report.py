@@ -777,6 +777,16 @@ def _checked(name: str, data: Any) -> dict[str, Any]:
     return data
 
 
+#: Metrics that only a live run can produce (timing and schema validity are measured on real calls; a replay answers
+#: from the store in no time and sends nothing). Comparing a replay with a live run on them is not a regression.
+REPLAY_ONLY_PREFIXES = ("efficiency.", "reliability.")
+
+
+def _is_replay(data: Mapping[str, Any]) -> bool:
+    man = data.get("manifest")
+    return bool(isinstance(man, Mapping) and man.get("offline"))
+
+
 def compare_runs(run_a: str | Path, run_b: str | Path, tolerance: float = 0.0,
                  store_root: str | Path | None = None) -> dict[str, Any]:
     """Diff two runs' ``results.json``. B is the candidate. A row is a regression when its verdict got worse
@@ -785,6 +795,7 @@ def compare_runs(run_a: str | Path, run_b: str | Path, tolerance: float = 0.0,
     if tolerance < 0 or tolerance != tolerance:
         raise ValueError("tolerance must be a number >= 0")
     a, b = _load_results(run_a, store_root), _load_results(run_b, store_root)
+    mixed = _is_replay(a) != _is_replay(b)  # one live run, one offline replay
     rows: list[dict[str, Any]] = []
     keys = sorted(set(a["metrics"]) | set(b["metrics"]))
     for key in keys:
@@ -792,7 +803,11 @@ def compare_runs(run_a: str | Path, run_b: str | Path, tolerance: float = 0.0,
         row: dict[str, Any] = {"metric": key, "a": x and {"value": x["value"], "verdict": x["verdict"]},
                                "b": y and {"value": y["value"], "verdict": y["verdict"]}, "change": "unchanged",
                                "delta": None}
-        if x is None:
+        if mixed and key.startswith(REPLAY_ONLY_PREFIXES):
+            row["change"] = "not comparable (live vs replay)"
+            if x is not None and y is not None and x["value"] is not None and y["value"] is not None:
+                row["delta"] = y["value"] - x["value"]
+        elif x is None:
             row["change"] = "added"
         elif y is None:
             row["change"] = "regression: metric missing in B" if x["value"] is not None else "removed"
@@ -817,7 +832,7 @@ def compare_runs(run_a: str | Path, run_b: str | Path, tolerance: float = 0.0,
     n_reg = sum(1 for r in rows if r["change"].startswith("regression"))
     return {"run_a": a.get("run_id"), "run_b": b.get("run_id"), "tolerance": tolerance, "n_metrics": len(rows),
             "n_regressions": n_reg, "n_improvements": sum(r["change"] == "improvement" for r in rows),
-            "n_changed": sum(r["change"] != "unchanged" for r in rows), "rows": rows}
+            "n_changed": sum(r["change"] != "unchanged" for r in rows), "mixed_live_replay": mixed, "rows": rows}
 
 
 def compare_markdown(diff: Mapping[str, Any], *, show_all: bool = False) -> str:
