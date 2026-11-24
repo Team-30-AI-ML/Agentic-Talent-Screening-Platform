@@ -24,6 +24,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+from .grades import human_ranking_md
 from .metrics.efficiency import wilson
 from .runner import BASELINES, RAW_FILE, clean_json
 
@@ -539,7 +540,7 @@ def derive_results(raw: Mapping[str, Any], manifest: Mapping[str, Any]) -> dict[
         "schema": 1, "run_id": manifest.get("run_id"), "status": raw["status"], "label": raw["label"],
         "settings": raw["settings"], "live_calls_used": raw["live_calls_used"], "cache": raw["cache"],
         "summary": {"slide9_rows": len(rows), **{c: cats.get(c, 0) for c in ("pass", "fail", "inconclusive", "not measurable")}},
-        "slide9": rows, "metrics": m.items, "systems": systems, "lift": _flag_model_sets(raw, raw.get("lift", {}), raw.get("asr_vs_naive", {}))[0],
+        "human_grades": raw.get("human_grades"), "slide9": rows, "metrics": m.items, "systems": systems, "lift": _flag_model_sets(raw, raw.get("lift", {}), raw.get("asr_vs_naive", {}))[0],
         "asr_vs_naive": _flag_model_sets(raw, raw.get("lift", {}), raw.get("asr_vs_naive", {}))[1],
         "spend": raw.get("spend"), "refusals": raw.get("refusals") or {}, "model_routing": raw.get("model_routing"), "caveats": _caveats(raw, m, rows), "manifest": manifest,
     })
@@ -608,6 +609,7 @@ def _md(results: Mapping[str, Any]) -> str:
     rk = [(n, mt.get(f"ranking.ndcg10.{n}"), mt.get(f"ranking.ndcg5.{n}")) for n in s["systems"]]
     L += _table(("System", "nDCG@10 [95% CI]", "nDCG@5 [95% CI]", "n (JDs)"),
                 [(n, fmt_value(a), fmt_value(b), a["n"]) for n, a, b in rk if a])
+    L += human_ranking_md(results)
     lifts = [(k, v) for k, v in mt.items() if k.startswith("ranking.lift_ndcg10_pct.")]
     if lifts:
         L += ["Lift of nDCG@10 over each baseline (target >= 15%):", ""]

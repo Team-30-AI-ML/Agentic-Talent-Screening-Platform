@@ -12,7 +12,7 @@ import math
 import sys
 from pathlib import Path
 
-from . import claims_cli
+from . import claims_cli, grades_cli
 from .budget import MAX_RUN_BUDGET_USD, MODEL_POLICIES, PHASE_CAP_USD, valid_budget
 from .datasets import synthetic
 from .datasets.synthetic import safe_output_dir
@@ -124,6 +124,7 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--cache-dir", default="data/eval/cache", help="deprecated and ignored; LLM responses are cached in eval_store.sqlite3 at the repo root")
     r.add_argument("--run-id", default=None)
     claims_cli.register(sub, r)
+    grades_cli.register(sub, r)
     po = sub.add_parser("phase-open", help="open the M1 spend phase once in the committed store (needed before any paid run)")
     po.add_argument("--phase", default="M1", choices=["M1"])
     rep = sub.add_parser("report", help="(re)write results.json, report.md and per_item.jsonl for a run")
@@ -181,7 +182,8 @@ def _run(args: argparse.Namespace) -> int:
         runs_dir=args.runs_dir, suite=args.suite, systems=resolve_systems(args.systems), seed=args.seed, pool_size=args.pool_size,
         n_bases=args.n_bases, n_jds=args.n_jds, grid=args.grid,
         families=tuple(f for f in args.families.split(",") if f) or None, min_n=args.min_verdict_n,
-        offline=args.offline, max_llm_calls=args.max_llm_calls, cache_dir=args.cache_dir)
+        offline=args.offline, max_llm_calls=args.max_llm_calls, cache_dir=args.cache_dir,
+        **grades_cli.settings_extras(args))
     if args.dry_run:
         print(estimate_text(settings, root))
         return 0
@@ -543,6 +545,8 @@ def main(argv: list[str] | None = None) -> int:
             return _store(args)
         if args.command == "compare":
             return _compare(args)
+        if args.command == "grades":
+            return grades_cli.run(args, _project_root())
         if args.command == "audit":
             return claims_cli.audit(args, _project_root())
     except (ValueError, OSError) as exc:

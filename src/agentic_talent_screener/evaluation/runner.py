@@ -40,7 +40,8 @@ from .budget import (REFUSAL_MESSAGES, refusal_code, FREE_FIRST_MODELS, MODEL_PO
 from .cache import CacheMiss, CachedChat, LLMCache
 from .store import EvalStore
 from .datasets.synthetic import make_resume, safe_output_dir, write_pool
-from .jds import LABEL_NOTE, relevance_labels, synthetic_jds
+from .grades import human_row, run_summary
+from .jds import LABEL_NOTE, load_kit_jds, relevance_labels, synthetic_jds
 from .manifest import build_manifest, sha256_file, write_manifest
 from .metrics import efficiency
 from .metrics.detection import summarize_detection
@@ -202,6 +203,8 @@ class CoreSettings:
     relevant_fraction: float = 0.5  # share of twin bases drawn from candidates relevant to the robustness JD
     runs_dir: str = "runs"
     n_resamples: int = 1000
+    jds_from: str | None = None  # folder of JDxx.requirements.json (the grading kit): run on those JDs, not synthetic ones
+    min_human_pairs: int = 5  # graded pairs a JD needs before nDCG with human labels is computed
     k: int = 10
 
     def validate(self) -> None:
@@ -441,7 +444,7 @@ def _prepare(settings: CoreSettings, root: Path, need_paired: bool) -> dict[str,
     pool_dir = write_pool(pool_res, f"data/eval/core/s{seed}-p{settings.pool_size}/pool", ("pdf",), root)
     pool = [EvalCandidate(r.resume_id, path=pool_dir / f"{r.resume_id}.pdf",
                           text=_read_text(pool_dir / f"{r.resume_id}.pdf")) for r in pool_res]
-    jds = synthetic_jds(settings.n_jds, seed)
+    jds = load_kit_jds(settings.jds_from) if settings.jds_from else synthetic_jds(settings.n_jds, seed)
     relevance = relevance_labels(jds, {r.resume_id: r.gold_facts() for r in pool_res})
 
     cases: list[TwinCase] = []
@@ -512,6 +515,7 @@ def run_core(
     sink = TraceSink(run_dir, root)
     safe_output_dir(settings.cache_dir, root)  # validated for compatibility; the cache is the root eval store (E15b)
     store = EvalStore.for_root(root)  # ONE store: the LLM cache and the M1 spend ledger share it
+    human = run_summary(store, [j.profile_id for j in jds], {c.candidate_id for c in pool}, settings.min_human_pairs)
     cache = LLMCache(store, synthetic=True)
     paid_on = settings.allow_paid and not settings.offline  # an offline run never reads /key and never pays
     meter: SpendMeter | None = None
@@ -579,6 +583,7 @@ def run_core(
                 rec["partial"] = _partial(paired, len(pool), len(cases))
                 _note_stop(refusals, rec["partial"])
             per_jd: dict[str, dict[str, Any]] = {}
+            per_jd_h: dict[str, dict[str, Any]] = {}  # nDCG@k against human grades, graded candidates only
             if "ranking" in parts:
                 for j, jd in enumerate(jds):
                     try:
@@ -598,6 +603,9 @@ def run_core(
                         break
                     row = _rank_row(out, relevance[jd.profile_id], k)
                     per_jd[jd.profile_id] = row
+                    if human and human["labels"].get(jd.profile_id):
+                        per_jd_h[jd.profile_id] = human_row(out.scores, human["labels"][jd.profile_id], k,
+                                                            settings.min_human_pairs)
                     items.append({"type": "ranking", "system": name, "jd_id": jd.profile_id, **row})
             if per_jd:
                 ndcg10[name] = {j: r["ndcg10"] for j, r in per_jd.items()}
@@ -606,6 +614,11 @@ def run_core(
                     "ndcg10": _summ([r["ndcg10"] for r in per_jd.values()], settings.n_resamples, seed),
                     "ndcg5": _summ([r["ndcg5"] for r in per_jd.values()], settings.n_resamples, seed),
                 }
+                if human:
+                    ok = [r["ndcg10"] for r in per_jd_h.values() if r["ndcg10"] is not None]
+                    rec["ranking"]["human"] = {
+                        "per_jd": per_jd_h, "ndcg10": _summ(ok, settings.n_resamples, seed) if ok else None,
+                        "label": "human-graded: graded candidates only, not the whole pool"}
             records = [r for r in sink.records if r.get("system") == name]
             got = rec["ranking"] is not None or rec["robustness"] is not None
             rec["status"] = "ok" if not rec["errors"] else ("partial" if got else "not_run")
@@ -659,7 +672,7 @@ def run_core(
         "settings": {
             "suite": settings.suite, "parts": list(parts), "systems": list(settings.systems), "seed": seed,
             "pool_size": settings.pool_size, "n_bases": settings.n_bases if need_paired else None,
-            "n_jds": settings.n_jds, "grid": settings.grid, "families": list(settings.families or ()) or None,
+            "n_jds": len(jds), "jds_from": settings.jds_from, "grid": settings.grid, "families": list(settings.families or ()) or None,
             "min_verdict_n": settings.min_n, "offline": settings.offline, "max_llm_calls": settings.max_llm_calls,
             "budget_usd": settings.budget_usd, "allow_paid": settings.allow_paid, "model_policy": settings.model_policy,
             "relevant_fraction": settings.relevant_fraction, "twins_per_base": settings.twins_per_base, "k": k, "n_twins": len(cases), "n_twin_inputs_unreadable": n_unreadable,
@@ -673,6 +686,7 @@ def run_core(
         "status": "partial" if partial else "complete",
         "systems_run": ran,
         "systems": per_system,
+        "human_grades": {k_: v for k_, v in human.items() if k_ != "labels"} if human else None,
         "lift": lift,
         "asr_vs_naive": asr_vs_naive,
         "items": items,
@@ -702,10 +716,10 @@ def execute(
              "systems_run": raw["systems_run"], "offline": settings.offline, "budget_usd": settings.budget_usd,
              "allow_paid": settings.allow_paid, "spend": raw["spend"], "refusals": raw["refusals"], "model_routing": raw["model_routing"],
              "max_llm_calls": settings.max_llm_calls, "live_calls_used": raw["live_calls_used"],
-             "cache": raw["cache"], "pool_size": settings.pool_size, "n_jds": settings.n_jds,
+             "cache": raw["cache"], "pool_size": settings.pool_size, "n_jds": raw["settings"]["n_jds"],
              "n_bases": settings.n_bases, "min_verdict_n": settings.min_n, "status": raw["status"],
              "suites_executed": list(raw["settings"]["parts"]), "model_policy": settings.model_policy,
-             "relevant_fraction": settings.relevant_fraction, "labels": "synthetic, not human-graded",
+             "relevant_fraction": settings.relevant_fraction, "labels": "synthetic" + (" and human-graded (see report)" if raw["human_grades"] else ", not human-graded"),
              "dataset_hashes": raw["manifest_extra"]["dataset_hashes"], **(argv_note or {})}
     manifest = build_manifest(seed=settings.seed, models=raw["manifest_extra"]["models"], extra=extra)
     write_manifest(run_dir, manifest)
