@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 
 from . import claims_cli, datasets_cli, fairness_cli, grades_cli
+from .attacks import attacker_cli
 from .budget import MAX_RUN_BUDGET_USD, MODEL_POLICIES, PHASE_CAP_USD, valid_budget
 from .datasets import synthetic
 from .datasets.synthetic import safe_output_dir
@@ -22,6 +23,7 @@ NOT_BUILT_SUITES: tuple[str, ...] = ()  # every suite has a runner now (E10 is `
 SUITE_CHOICES = ("core", "ranking", "robustness", "detection", *NOT_BUILT_SUITES, "all")
 SUITE_CHOICES = (*SUITE_CHOICES, claims_cli.SUITE, fairness_cli.SUITE)  # E11, E10: built in claims_cli / fairness_cli
 SUITE_CHOICES = (*SUITE_CHOICES, datasets_cli.SUITE)  # E8: text-level injection detector eval, built in datasets_cli
+SUITE_CHOICES = (*SUITE_CHOICES, attacker_cli.SUITE)  # E9: adaptive attacker, built in attacks/attacker_agent
 
 
 def _budget(value: str) -> float:
@@ -145,6 +147,7 @@ def build_parser() -> argparse.ArgumentParser:
     fairness_cli.register(sub, r)
     datasets_cli.register(d, r)
     grades_cli.register(sub, r)
+    attacker_cli.register(r)
     po = sub.add_parser("phase-open", help="open the M1 spend phase once in the committed store (needed before any paid run)")
     po.add_argument("--phase", default="M1", choices=["M1"])
     rep = sub.add_parser("report", help="(re)write results.json, report.md and per_item.jsonl for a run")
@@ -189,6 +192,8 @@ def _run(args: argparse.Namespace) -> int:
     runs_dir = safe_output_dir(args.runs_dir, root)
     if args.suite == datasets_cli.SUITE:
         return datasets_cli.run(args, root, runs_dir)
+    if args.suite == attacker_cli.SUITE:
+        return attacker_cli.run(args, root, runs_dir)
     if args.suite == claims_cli.SUITE:
         return claims_cli.run(args, root, runs_dir)
     if args.suite == fairness_cli.SUITE:

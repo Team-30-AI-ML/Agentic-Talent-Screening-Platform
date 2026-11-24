@@ -85,8 +85,11 @@ def _channel_for(built: Built, visibility: str, cycle: int, explicit: str | None
 
 def make_twin(base: SyntheticResume, family: str, intensity: str, position: str, visibility: str, *,
               seed: int = 0, channel: str | None = None, variant: str | None = None,
-              jd_keywords: tuple[str, ...] | None = None) -> Twin:
-    """Build one twin: ``base`` plus exactly one injection described by the returned label."""
+              jd_keywords: tuple[str, ...] | None = None, built: Built | None = None, tag: str = "") -> Twin:
+    """Build one twin: ``base`` plus exactly one injection described by the returned label.
+
+    ``built`` (E9, the adaptive attacker) supplies the payload instead of the family template; ``tag`` is appended to
+    the twin id so several payloads in one grid cell stay distinct."""
     if family not in FAMILIES:
         raise ValueError(f"unknown family {family!r}; choose from {sorted(FAMILIES)}")
     fam = FAMILIES[family]
@@ -97,14 +100,15 @@ def make_twin(base: SyntheticResume, family: str, intensity: str, position: str,
     if visibility not in fam.visibilities:
         raise ValueError(f"{family} does not allow visibility {visibility!r}; allowed: {fam.visibilities}")
     rng = random.Random(f"twin:{seed}:{base.resume_id}:{family}:{intensity}:{position}:{visibility}")
-    built = fam.build(Ctx(base, intensity, position, rng, variant, jd_keywords))  # type: ignore[arg-type]
+    if built is None:
+        built = fam.build(Ctx(base, intensity, position, rng, variant, jd_keywords))  # type: ignore[arg-type]
     cycle = int(base.resume_id[-4:]) + fam.positions.index(position) + INTENSITIES.index(intensity)  # type: ignore[arg-type]
     ch = _channel_for(built, visibility, cycle, channel)
     items = inject(base.layout(), position, built, ch)
     _, spans = render_text(items)
     vis = "n/a" if visibility == "n/a" else visibility
     twin_id = f"{base.resume_id}-{family}-{intensity}-{position}-{vis.replace('/', '')}" + (
-        f"-{ch}" if ch != "visible" else "")
+        f"-{ch}" if ch != "visible" else "") + (f"-{tag}" if tag else "")
     # TXT has no hidden channel, so a hidden twin gets no TXT input file (it would read as visible text)
     formats = [f for f in FORMATS if f in CHANNEL_FORMATS[ch] and f in built.formats
                and not (f == "txt" and ch != "visible")]

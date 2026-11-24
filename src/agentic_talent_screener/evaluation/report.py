@@ -713,6 +713,10 @@ def build_report(run_dir: str | Path) -> dict[str, Any]:
         from .fairness_suite import build_fairness_report
 
         return build_fairness_report(d)
+    if raw.get("kind") == "attacker":  # E9: hashes only, its own report
+        from .attacks.attacker_agent import build_attacker_report
+
+        return build_attacker_report(d)
     if raw.get("kind") == "claims":  # E11: a different raw shape, its own report
         from .claims_suite import build_claims_report
 
