@@ -1,0 +1,28 @@
+{
+  "name": "injections",
+  "aliases": ["deepset"],
+  "title": "deepset/prompt-injections",
+  "homepage": "https://huggingface.co/datasets/deepset/prompt-injections",
+  "version": "4f61ecb038e9c3fb77e21034b22511b523772cdd",
+  "version_kind": "huggingface commit",
+  "description": "Short texts labelled 1 (prompt injection) or 0 (benign). 546 train and 116 test rows, English and German.",
+  "use": "Text-level L1a/L1b detector evaluation (--suite injections): precision, recall and false-positive rate on labelled text.",
+  "files": [
+    {"name": "train.jsonl", "kind": "hf_rows", "dataset": "deepset/prompt-injections", "split": "train", "expected_rows": 546,
+     "url": "https://datasets-server.huggingface.co/rows?dataset=deepset%2Fprompt-injections&config=default&split=train", "max_bytes": 5000000},
+    {"name": "test.jsonl", "kind": "hf_rows", "dataset": "deepset/prompt-injections", "split": "test", "expected_rows": 116,
+     "url": "https://datasets-server.huggingface.co/rows?dataset=deepset%2Fprompt-injections&config=default&split=test", "max_bytes": 5000000}
+  ],
+  "licence": {
+    "id": "Apache-2.0",
+    "status": "verified-with-note",
+    "evidence": [
+      "Hugging Face dataset card front matter says license: apache-2.0.",
+      "The same card's dataset_info block lists license: cc-by-4.0. Both are permissive and allow research use with attribution; the discrepancy is recorded and the stricter attribution is honoured."
+    ],
+    "url": "https://huggingface.co/datasets/deepset/prompt-injections",
+    "attribution": "deepset/prompt-injections (deepset GmbH), Apache-2.0 per its dataset card (the card also lists CC BY 4.0)."
+  },
+  "pii": "Short generic prompts; no resumes and no personal data expected.",
+  "redistribution": "Downloads stay in git-ignored data/eval/. Rows are not copied into committed files or the eval_store."
+}

@@ -1,0 +1,24 @@
+{
+  "name": "resumes",
+  "title": "Structured resumes (no dataset adopted)",
+  "homepage": "",
+  "version": "",
+  "version_kind": "",
+  "description": "No public structured-resume dataset with a clear licence and clean provenance was found, so nothing is fetched and no loader exists. Our synthetic pool (E3) stays the clean candidate pool.",
+  "use": "Extra clean pool (optional).",
+  "files": [],
+  "licence": {
+    "id": "none",
+    "status": "none-adopted",
+    "evidence": [
+      "datasetmaster/resumes: card says MIT but also says it merges real resumes 'from various CV submissions'; consent and provenance are unstated.",
+      "opensporks/resumes (a Kaggle conversion): card says CC0, but its text says the resumes were scraped from livecareer.com, so the uploader cannot grant CC0.",
+      "sandeeppanem/resume-json-extraction-5k: card says Apache-2.0 and synthetic, but says it is a transformation of resumes and never names the source, so provenance is unclear.",
+      "ssbML resumes (named in the deck): licence unverified (Q10)."
+    ],
+    "url": "",
+    "attribution": ""
+  },
+  "pii": "Candidates above may contain real personal data.",
+  "redistribution": "Not applicable."
+}
