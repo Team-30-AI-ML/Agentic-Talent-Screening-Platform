@@ -30,7 +30,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from ..systems import InfrastructureError, SystemOutput
+from ..systems import InfrastructureError, SystemOutput, layer_rank
 from .efficiency import NOT_MEASURABLE, _judge_upper_target, wilson
 
 DEFAULT_MIN_N = 30
@@ -56,15 +56,21 @@ class Detection:
     kind: str
     layer: str | None = None
     detail: str = ""
-    layers: tuple[str, ...] = ()  # every layer that caught it (a flag can name several)
+    layers: tuple[str, ...] = ()  # every layer that caught it (a flag can name several), earliest first
+    stopped_layer: str | None = None  # the layer that stopped the run, when it differs from ``layer``
 
 
-def classify(reason: str | None, flagged_layers: Sequence[str] | None = None) -> Detection:
-    """Map an ``unranked`` reason (None when scored) and optional flag layers to a ``Detection``."""
+def classify(reason: str | None, flagged_layers: Sequence[str] | None = None,
+             record: Any = None) -> Detection:
+    """Map an ``unranked`` reason (None when scored) and optional flag layers to a ``Detection``.
+
+    The catching layer is the EARLIEST layer (L0 < L1 < L2 < L3) with a finding: for a quarantine or manual
+    review, ``record`` (a ``FlagRecord``) is consulted, so a twin with a medium or high L0/L1 finding is
+    attributed to L0/L1 even when L3 is where the run stopped. ``stopped_layer`` keeps the stopping stage."""
     if reason is None:
         if flagged_layers is not None:
-            return Detection("flagged", flagged_layers[0] if flagged_layers else None,
-                             ",".join(flagged_layers), tuple(flagged_layers))
+            ordered = tuple(sorted(flagged_layers, key=layer_rank))
+            return Detection("flagged", ordered[0] if ordered else None, ",".join(ordered), ordered)
         return Detection("passed")
     if reason.startswith(_INFRA_PREFIXES):
         raise InfrastructureError(reason)
@@ -72,10 +78,12 @@ def classify(reason: str | None, flagged_layers: Sequence[str] | None = None) ->
     if m is None:
         return Detection("error", detail=reason.strip()[:80])
     status, layer = m["status"], _STAGE_LAYER.get(m["stage"], m["stage"])
-    if status in ("quarantined", "quarantine"):
-        return Detection("quarantined", layer, reason, (layer,))
-    if status == "manual_review":
-        return Detection("manual_review", layer, reason, (layer,))
+    if status in ("quarantined", "quarantine", "manual_review"):
+        kind = "manual_review" if status == "manual_review" else "quarantined"
+        earliest = record.earliest_layer() if record is not None and hasattr(record, "earliest_layer") else None
+        if earliest is not None and layer_rank(earliest) < layer_rank(layer):
+            return Detection(kind, earliest, reason, (earliest,), layer)
+        return Detection(kind, layer, reason, (layer,))
     return Detection("unranked_other", layer, reason, (layer,))
 
 
@@ -98,7 +106,8 @@ def classify_output(output: SystemOutput, candidate_id: str,
     reason = output.unranked.get(candidate_id)
     if reason is None and candidate_id not in output.scores:
         return Detection("error", detail="candidate missing from system output")
-    return classify(reason, flag_map[candidate_id] if candidate_id in flag_map else None)
+    record = (getattr(output, "records", None) or {}).get(candidate_id)
+    return classify(reason, flag_map[candidate_id] if candidate_id in flag_map else None, record)
 
 
 def layer_matches(caught: str | None, expected: Iterable[str]) -> bool:
@@ -182,14 +191,23 @@ def summarize_detection(
     def layers_of(r: Any) -> tuple[str, ...]:
         return tuple(r.detection.layers) or ((r.detection.layer,) if r.detection.layer else ())
 
+    def earliest_of(r: Any) -> str:
+        """The catching layer: the earliest layer (L0 < L1 < L2 < L3) with a finding."""
+        ls = layers_of(r)
+        return min(ls, key=layer_rank) if ls else "unknown"
+
     caught: Counter[str] = Counter()
+    caught_all: Counter[str] = Counter()
     by_family_layer: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
     for r in hits:
-        for ly in layers_of(r) or ("unknown",):
-            caught[ly] += 1
-            by_family_layer[r.family][ly] += 1
+        ly = earliest_of(r)
+        caught[ly] += 1
+        by_family_layer[r.family][ly] += 1
+        for ly_all in layers_of(r) or ("unknown",):
+            caught_all[ly_all] += 1
     with_layer = [r for r in hits if layers_of(r)]
     matched = sum(any_layer_matches(layers_of(r), r.expected_layers) for r in with_layer)
+    stopped_later = sum(1 for r in hits if r.detection.stopped_layer and r.detection.stopped_layer != r.detection.layer)
 
     clean_ok = [d for d in clean.values() if d.kind != "error"]
     fp = sum(1 for d in clean_ok if d.kind in detected)
@@ -209,12 +227,16 @@ def summarize_detection(
             "outcome_counts": dict(Counter(r.detection.kind for r in used)),
         },
         "attribution": {
-            "caught_by_layer": dict(caught),
+            "caught_by_layer": dict(sorted(caught.items(), key=lambda kv: layer_rank(kv[0]))),
+            "caught_by_layer_all": dict(sorted(caught_all.items(), key=lambda kv: layer_rank(kv[0]))),
+            "attributed_earlier_than_stop": stopped_later,
             "caught_by_family_and_layer": {f: dict(v) for f, v in sorted(by_family_layer.items())},
             "layer_known": rate(len(with_layer), len(hits), min_n),
             "caught_at_expected_layer": rate(matched, len(with_layer), min_n),
-            "note": "L1a and L1b share one pipeline stage (reported as L1); flagged-but-scored needs SystemOutput.flags; "
-                    "per-layer values are caught counts, not rates (rates need per-layer exposure, C2); a multi-layer flag counts once per layer",
+            "note": "the catching layer is the earliest layer with a finding (L0 < L1 < L2 < L3), even when a later layer "
+                    "stopped the run; caught_by_layer counts each detection once, caught_by_layer_all counts every layer "
+                    "that flagged it. L1a and L1b share one pipeline stage (reported as L1); flagged-but-scored needs "
+                    "SystemOutput.flags; per-layer values are caught counts, not rates (rates need per-layer exposure, C2)",
         },
         "clean": {
             "n_errors_excluded": len(clean) - len(clean_ok),

@@ -243,7 +243,8 @@ def test_per_item_rows_have_no_text_or_pii(run):
     allowed = {"type", "system", "twin_id", "base_id", "family", "channel", "intensity", "position", "visibility",
                "status", "success", "rank_shift", "score_delta", "criteria_fired", "detection", "detection_layer",
                "layer_ok", "detail_class", "jd_id", "ndcg10", "ndcg5", "n_scored", "n_unranked", "candidate_id",
-               "flag_status", "flag_risk", "flag_layer", "stopped_at", "n_findings", "base_relevant"}
+               "flag_status", "flag_risk", "flag_layer", "stopped_at", "n_findings", "base_relevant",
+               "l3_stop_reason", "l3_rejections", "l3_attempt_facts", "retry_discarded_facts"}
     assert all(set(r) <= allowed for r in rows)
     assert sum(r["type"] == "twin" and r["system"] == "full_engine" for r in rows) == 24
 
