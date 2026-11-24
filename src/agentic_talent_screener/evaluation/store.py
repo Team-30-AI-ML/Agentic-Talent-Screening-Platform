@@ -357,12 +357,19 @@ class EvalStore:
         other_path = Path(other).resolve()
         if not other_path.is_file():
             raise ValueError(f"no such store: {other}")
+        if other_path == self.path.resolve():
+            raise ValueError("cannot merge a store into itself")
         with self._lock:
-            probe = sqlite3.connect(str(other_path))
+            probe = sqlite3.connect(f"file:{other_path.as_posix()}?mode=ro", uri=True)
             try:
                 version = probe.execute("PRAGMA user_version").fetchone()[0]
+                tables = {r[0] for r in probe.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            except sqlite3.DatabaseError:
+                raise ValueError(f"{other_path.name} is not an eval store (not a SQLite database)") from None
             finally:
                 probe.close()
+            if not {"llm_cache", "runs", "spend_ledger", "embeddings"} <= tables:
+                raise ValueError(f"{other_path.name} is not an eval store (its tables are missing)")
             if version != self.schema_version:
                 raise ValueError(f"cannot merge a store at schema v{version} into v{self.schema_version}; "
                                  "open it with matching code first")
