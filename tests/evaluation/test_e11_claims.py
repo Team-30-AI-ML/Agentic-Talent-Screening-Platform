@@ -612,7 +612,7 @@ def test_cli_audit_import_refreshes_the_report(proj, run, capsys):
 def test_cli_judge_and_audit_flags_validate(proj):
     with pytest.raises(SystemExit):
         cli.main(["run", "--suite", "claims", "--audit-n", "0"])
-    assert cli.main(["run", "--suite", "fairness", "--offline", "--run-id", "fx"]) == 0  # still a skeleton
+    assert cli.main(["run", "--suite", "fairness", "--offline", "--systems", "keyword", "--pool-size", "4", "--n-bases", "2", "--n-jds", "1", "--run-id", "fx"]) == 0
 
 
 def test_settings_validation():
@@ -861,8 +861,7 @@ def test_stale_cli_text_about_extraction_is_gone(proj, capsys):
     with pytest.raises(SystemExit):
         cli.main(["run", "--suite", "extraction"])
     capsys.readouterr()
-    assert cli.main(["run", "--suite", "fairness", "--offline", "--run-id", "fz"]) == 0
-    assert "not built" in capsys.readouterr().err
+    assert "fairness" not in cli.NOT_BUILT_SUITES
 
 
 def test_import_echoes_no_text_from_a_wrong_file(run, tmp_path):

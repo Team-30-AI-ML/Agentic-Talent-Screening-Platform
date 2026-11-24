@@ -478,11 +478,10 @@ def test_cli_rejects_bad_input(proj, capsys):
             cli.main(["run", *bad])
 
 
-def test_cli_unbuilt_suites_leave_a_skeleton_manifest(proj, capsys):
-    assert cli.main(["run", "--suite", "fairness", "--offline", "--run-id", "f1"]) == 0
+def test_cli_fairness_suite_leaves_a_complete_manifest(proj, capsys):
+    assert cli.main(["run", "--suite", "fairness", "--offline", "--systems", "keyword", "--pool-size", "4", "--n-bases", "2", "--n-jds", "1", "--run-id", "f1"]) == 0
     m = json.loads((proj / "runs/f1/manifest.json").read_text())
-    assert m["status"] == "skeleton" and m["suites_executed"] == [] and m["suites"] == ["fairness"]
-    assert "not built" in capsys.readouterr().err
+    assert m["status"] == "complete" and m["suites_executed"] == ["fairness"]
 
 
 def test_cli_defaults_match_the_contract():

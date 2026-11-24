@@ -45,7 +45,7 @@ MATRIX = (  # layer, question, target text (slide 9)
 NOT_BUILT = {
     "Extraction": "not measurable (run `run --suite claims`: the core suite does not measure extraction)",
     "Explanations": "not measurable (run `run --suite claims` and import the human audit)",
-    "Fairness": "not measurable (fairness suite not built: E10)",
+    "Fairness": "not measurable (run `run --suite fairness`: the core suite does not measure fairness)",
 }
 
 
@@ -707,6 +707,10 @@ def build_report(run_dir: str | Path) -> dict[str, Any]:
         manifest = json.loads((d / "manifest.json").read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         raise ValueError(f"{d.name}: not a finished run (need {RAW_FILE} and manifest.json)") from exc
+    if raw.get("kind") == "fairness":  # E10: a different raw shape, its own report
+        from .fairness_suite import build_fairness_report
+
+        return build_fairness_report(d)
     if raw.get("kind") == "claims":  # E11: a different raw shape, its own report
         from .claims_suite import build_claims_report
 

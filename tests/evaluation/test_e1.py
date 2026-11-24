@@ -161,7 +161,7 @@ def runs_tmp():
 
 def test_cli_run_writes_manifest(runs_tmp):
     tmp_path = runs_tmp
-    assert main(["run", "--runs-dir", str(tmp_path), "--suite", "fairness"]) == 0
+    assert main(["run", "--runs-dir", str(tmp_path), "--suite", "fairness", "--offline", "--systems", "keyword", "--pool-size", "4", "--n-bases", "2", "--n-jds", "1"]) == 0
     assert (next(tmp_path.iterdir()) / "manifest.json").exists()
     assert main(["report", "x"]) == 2
 
@@ -189,11 +189,11 @@ def test_cli_rejects_bad_budget(bad, capsys):
     assert e.value.code == 2
 
 
-def test_run_manifest_marks_skeleton(runs_tmp):
+def test_run_manifest_records_the_fairness_suite(runs_tmp):
     tmp_path = runs_tmp
-    main(["run", "--runs-dir", str(tmp_path), "--suite", "fairness", "--offline"])
+    main(["run", "--runs-dir", str(tmp_path), "--suite", "fairness", "--offline", "--systems", "keyword", "--pool-size", "4", "--n-bases", "2", "--n-jds", "1"])
     m = json.loads((next(tmp_path.iterdir()) / "manifest.json").read_text())
-    assert m["status"] == "skeleton" and m["suites_executed"] == [] and m["suites"] == ["fairness"]
+    assert m["status"] == "complete" and m["suites_executed"] == ["fairness"]
 
 
 BOUNDARY = re.compile(

@@ -12,15 +12,15 @@ import math
 import sys
 from pathlib import Path
 
-from . import claims_cli
+from . import claims_cli, fairness_cli
 from .budget import MAX_RUN_BUDGET_USD, MODEL_POLICIES, PHASE_CAP_USD, valid_budget
 from .datasets import synthetic
 from .datasets.synthetic import safe_output_dir
 from .runner import DEFAULT_MAX_LLM_CALLS, CoreSettings, ALL_SYSTEMS, SUITE_PARTS, execute, resolve_systems
 
-NOT_BUILT_SUITES = ("fairness",)  # E10: no runner yet; a run records that and stops (E11 is `claims`)
+NOT_BUILT_SUITES: tuple[str, ...] = ()  # every suite has a runner now (E10 is `fairness`, E11 is `claims`)
 SUITE_CHOICES = ("core", "ranking", "robustness", "detection", *NOT_BUILT_SUITES, "all")
-SUITE_CHOICES = (*SUITE_CHOICES, claims_cli.SUITE)  # E11: registered here, built in claims_cli / claims_suite
+SUITE_CHOICES = (*SUITE_CHOICES, claims_cli.SUITE, fairness_cli.SUITE)  # E11, E10: built in claims_cli / fairness_cli
 
 
 def _budget(value: str) -> float:
@@ -141,6 +141,7 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--cache-dir", default="data/eval/cache", help="deprecated and ignored; LLM responses are cached in eval_store.sqlite3 at the repo root")
     r.add_argument("--run-id", default=None)
     claims_cli.register(sub, r)
+    fairness_cli.register(sub, r)
     po = sub.add_parser("phase-open", help="open the M1 spend phase once in the committed store (needed before any paid run)")
     po.add_argument("--phase", default="M1", choices=["M1"])
     rep = sub.add_parser("report", help="(re)write results.json, report.md and per_item.jsonl for a run")
@@ -184,6 +185,8 @@ def _run(args: argparse.Namespace) -> int:
     runs_dir = safe_output_dir(args.runs_dir, root)
     if args.suite == claims_cli.SUITE:
         return claims_cli.run(args, root, runs_dir)
+    if args.suite == fairness_cli.SUITE:
+        return fairness_cli.run(args, root, runs_dir)
     if args.suite in NOT_BUILT_SUITES or args.suite == "all":
         return _skeleton(args, runs_dir)
     if args.budget_usd is not None and args.budget_usd > 0 and not args.allow_paid:
@@ -515,7 +518,7 @@ def _phase_open(args: argparse.Namespace) -> int:
 
 
 def _skeleton(args: argparse.Namespace, runs_dir: Path) -> int:
-    """Fairness (E10) has no runner yet. ``all`` runs the core suite and says so (E11 runs as ``--suite claims``)."""
+    """``all`` runs the core suite and says so (E11 runs as ``--suite claims``, E10 as ``--suite fairness``)."""
     import uuid
 
     from .manifest import build_manifest, write_manifest
@@ -523,8 +526,8 @@ def _skeleton(args: argparse.Namespace, runs_dir: Path) -> int:
     if args.suite == "all":
         core = argparse.Namespace(**{**vars(args), "suite": "core"})
         rc = _run(core)
-        print("note: fairness (E10) is not built and the claims suite (E11) is run with --suite claims; "
-              "the report marks both not measurable",
+        print("note: the claims (E11) and fairness (E10) suites run as --suite claims and --suite fairness; "
+              "the core report marks both not measurable",
               file=sys.stderr)
         return rc
     run_dir = runs_dir / (args.run_id or uuid.uuid4().hex[:12])
