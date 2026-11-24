@@ -12,7 +12,7 @@ import math
 import sys
 from pathlib import Path
 
-from . import claims_cli, fairness_cli
+from . import claims_cli, datasets_cli, fairness_cli
 from .budget import MAX_RUN_BUDGET_USD, MODEL_POLICIES, PHASE_CAP_USD, valid_budget
 from .datasets import synthetic
 from .datasets.synthetic import safe_output_dir
@@ -21,6 +21,7 @@ from .runner import DEFAULT_MAX_LLM_CALLS, CoreSettings, ALL_SYSTEMS, SUITE_PART
 NOT_BUILT_SUITES: tuple[str, ...] = ()  # every suite has a runner now (E10 is `fairness`, E11 is `claims`)
 SUITE_CHOICES = ("core", "ranking", "robustness", "detection", *NOT_BUILT_SUITES, "all")
 SUITE_CHOICES = (*SUITE_CHOICES, claims_cli.SUITE, fairness_cli.SUITE)  # E11, E10: built in claims_cli / fairness_cli
+SUITE_CHOICES = (*SUITE_CHOICES, datasets_cli.SUITE)  # E8: text-level injection detector eval, built in datasets_cli
 
 
 def _budget(value: str) -> float:
@@ -72,9 +73,9 @@ def _project_root() -> Path:
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="agentic_talent_screener.evaluation")
     sub = p.add_subparsers(dest="command", required=True)
-    d = sub.add_parser("data", help="generate the synthetic pool, or fetch public datasets (not built yet)")
-    d.add_argument("action", choices=["generate", "fetch"])
-    d.add_argument("--dataset", choices=["deepset", "hiring_audit", "onet", "esco"])
+    d = sub.add_parser("data", help="generate the synthetic pool, fetch public datasets, or render HiringAudit CVs")
+    d.add_argument("action", choices=["generate", "fetch", "render"])
+    d.add_argument("--dataset", choices=["deepset", "injections", "hiring_audit", "onet", "esco"])
     d.add_argument("--n", type=_int_min(synthetic.MIN_POOL_SIZE, synthetic.MAX_POOL_SIZE),
                    default=synthetic.DEFAULT_POOL_SIZE)
     d.add_argument("--seed", type=int, default=0)
@@ -142,6 +143,7 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--run-id", default=None)
     claims_cli.register(sub, r)
     fairness_cli.register(sub, r)
+    datasets_cli.register(d, r)
     po = sub.add_parser("phase-open", help="open the M1 spend phase once in the committed store (needed before any paid run)")
     po.add_argument("--phase", default="M1", choices=["M1"])
     rep = sub.add_parser("report", help="(re)write results.json, report.md and per_item.jsonl for a run")
@@ -159,8 +161,9 @@ def build_parser() -> argparse.ArgumentParser:
 
 def _data(args: argparse.Namespace) -> int:
     if args.action == "fetch":
-        print("data fetch is not implemented yet (public dataset loaders are E8)", file=sys.stderr)
-        return 2
+        return datasets_cli.fetch_cmd(args, _project_root())
+    if args.action == "render":
+        return datasets_cli.render_cmd(args, _project_root())
     out = safe_output_dir(args.out, _project_root())
     formats = tuple(f for f in args.formats.split(",") if f)
     path = synthetic.write_pool(synthetic.generate_pool(args.n, args.seed), out, formats, _project_root())
@@ -183,6 +186,8 @@ def _twins(args: argparse.Namespace) -> int:
 def _run(args: argparse.Namespace) -> int:
     root = _project_root()
     runs_dir = safe_output_dir(args.runs_dir, root)
+    if args.suite == datasets_cli.SUITE:
+        return datasets_cli.run(args, root, runs_dir)
     if args.suite == claims_cli.SUITE:
         return claims_cli.run(args, root, runs_dir)
     if args.suite == fairness_cli.SUITE:

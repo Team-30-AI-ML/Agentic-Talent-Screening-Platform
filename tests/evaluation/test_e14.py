@@ -433,8 +433,8 @@ def test_cli_data_generate_is_wired(proj, capsys):
     assert cli.main(["data", "generate", "--n", "150", "--out", "data/eval/syn", "--formats", "txt"]) == 0
     assert (proj / "data/eval/syn/index.json").is_file() and (proj / "data/eval/syn/S-0149.txt").is_file()
     assert cli.main(["data", "generate", "--out", "../x"]) == 2
-    assert cli.main(["data", "fetch", "--dataset", "deepset"]) == 2
-    assert "E8" in capsys.readouterr().err
+    assert cli.main(["data", "fetch", "--dataset", "esco"]) == 2
+    assert "not built" in capsys.readouterr().err
     with pytest.raises(SystemExit):
         cli.main(["data", "generate", "--n", "5"])
 

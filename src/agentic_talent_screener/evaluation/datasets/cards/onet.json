@@ -1,0 +1,23 @@
+{
+  "name": "onet",
+  "title": "O*NET database 31.0 (text format)",
+  "homepage": "https://www.onetcenter.org/database.html",
+  "version": "31.0",
+  "version_kind": "O*NET release",
+  "description": "US Department of Labor occupational database: about 1,000 occupations with skills, knowledge, tasks and technology skills.",
+  "use": "Occupation and skill index (datasets/onet.py). The LLM versus LLM+O*NET comparison (E13) is out of scope here.",
+  "files": [
+    {"name": "db_31_0_text.zip", "url": "https://www.onetcenter.org/dl_files/database/db_31_0_text.zip", "max_bytes": 100000000}
+  ],
+  "licence": {
+    "id": "CC-BY-4.0",
+    "status": "verified",
+    "evidence": [
+      "https://www.onetcenter.org/license_db.html states the O*NET 31.0 database content is licensed under Creative Commons Attribution 4.0 International, except as noted on that page."
+    ],
+    "url": "https://www.onetcenter.org/license_db.html",
+    "attribution": "This page includes information from the O*NET 31.0 Database by the U.S. Department of Labor, Employment and Training Administration (USDOL/ETA). Used under the CC BY 4.0 license. O*NET(R) is a trademark of USDOL/ETA."
+  },
+  "pii": "Occupational data only.",
+  "redistribution": "Downloads stay in git-ignored data/eval/. Any published use must carry the attribution above."
+}
