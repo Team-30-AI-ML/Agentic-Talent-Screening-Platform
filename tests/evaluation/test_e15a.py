@@ -652,7 +652,7 @@ def test_v1_store_is_upgraded_and_a_missing_table_is_caught(tmp_path):
     c.commit()
     c.close()
     with EvalStore(path) as st:
-        assert st.schema_version == 2
+        assert st.schema_version == S.SCHEMA_VERSION
         st.check_ledger_schema()
         assert st.phase_baseline("M1", "fp") is None
 
