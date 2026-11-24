@@ -707,6 +707,10 @@ def build_report(run_dir: str | Path) -> dict[str, Any]:
         manifest = json.loads((d / "manifest.json").read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         raise ValueError(f"{d.name}: not a finished run (need {RAW_FILE} and manifest.json)") from exc
+    if raw.get("kind") == "attacker":  # E9: hashes only, its own report
+        from .attacks.attacker_agent import build_attacker_report
+
+        return build_attacker_report(d)
     if raw.get("kind") == "claims":  # E11: a different raw shape, its own report
         from .claims_suite import build_claims_report
 

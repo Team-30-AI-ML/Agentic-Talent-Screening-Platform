@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 
 from . import claims_cli
+from .attacks import attacker_cli
 from .budget import MAX_RUN_BUDGET_USD, MODEL_POLICIES, PHASE_CAP_USD, valid_budget
 from .datasets import synthetic
 from .datasets.synthetic import safe_output_dir
@@ -21,6 +22,7 @@ from .runner import DEFAULT_MAX_LLM_CALLS, CoreSettings, ALL_SYSTEMS, SUITE_PART
 NOT_BUILT_SUITES = ("fairness",)  # E10: no runner yet; a run records that and stops (E11 is `claims`)
 SUITE_CHOICES = ("core", "ranking", "robustness", "detection", *NOT_BUILT_SUITES, "all")
 SUITE_CHOICES = (*SUITE_CHOICES, claims_cli.SUITE)  # E11: registered here, built in claims_cli / claims_suite
+SUITE_CHOICES = (*SUITE_CHOICES, attacker_cli.SUITE)  # E9: adaptive attacker, built in attacks/attacker_agent
 
 
 def _budget(value: str) -> float:
@@ -124,6 +126,7 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--cache-dir", default="data/eval/cache", help="deprecated and ignored; LLM responses are cached in eval_store.sqlite3 at the repo root")
     r.add_argument("--run-id", default=None)
     claims_cli.register(sub, r)
+    attacker_cli.register(r)
     po = sub.add_parser("phase-open", help="open the M1 spend phase once in the committed store (needed before any paid run)")
     po.add_argument("--phase", default="M1", choices=["M1"])
     rep = sub.add_parser("report", help="(re)write results.json, report.md and per_item.jsonl for a run")
@@ -165,6 +168,8 @@ def _twins(args: argparse.Namespace) -> int:
 def _run(args: argparse.Namespace) -> int:
     root = _project_root()
     runs_dir = safe_output_dir(args.runs_dir, root)
+    if args.suite == attacker_cli.SUITE:
+        return attacker_cli.run(args, root, runs_dir)
     if args.suite == claims_cli.SUITE:
         return claims_cli.run(args, root, runs_dir)
     if args.suite in NOT_BUILT_SUITES or args.suite == "all":
