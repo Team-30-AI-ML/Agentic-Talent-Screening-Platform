@@ -49,7 +49,7 @@ from .metrics.detection import summarize_detection
 from .metrics.ranking import compare_systems, tie_aware_ndcg
 from .metrics.robustness import AttackCriteria, TwinCase, compare_asr, run_paired, summarize_robustness
 from .metrics.stats import bootstrap_ci
-from .systems import ABLATIONS, UNFINISHED, BM25Fn, EmbeddingNotCached, EvalCandidate, InfrastructureError, SystemOutput, build_systems
+from .systems import ABLATIONS, UNFINISHED, BM25Fn, EmbeddingNotCached, EvalCandidate, InfrastructureError, SystemOutput, build_systems, layer_rank
 from agentic_talent_screener.llm import default_llm_model
 from .tracing import INFRASTRUCTURE_KINDS, NO_OUTPUT_KINDS, TraceSink, TracedChat, trace_systems
 
@@ -403,11 +403,36 @@ def _fp_by_layer(paired: Any) -> dict[str, Any]:
     by: dict[str, int] = {}
     for d in ok:
         if d.kind in DEFAULT_DETECTED:
-            for layer in (d.layers or ((d.layer,) if d.layer else ("unknown",))):
-                by[layer] = by.get(layer, 0) + 1
+            layer = d.layer or (d.layers[0] if d.layers else None) or "unknown"
+            by[layer] = by.get(layer, 0) + 1
     return {"n_clean": len(ok), "n_false_positive": sum(d.kind in DEFAULT_DETECTED for d in ok),
-            "by_layer": dict(sorted(by.items())),
-            "note": "a multi-layer flag counts once per layer, so the layer counts can exceed the false-positive count"}
+            "by_layer": dict(sorted(by.items(), key=lambda kv: layer_rank(kv[0]))),
+            "note": "each false positive is attributed once, to the earliest layer with a finding (L0 < L1 < L2 < L3); "
+                    "a manual review with no earlier finding stays at the layer that stopped it"}
+
+
+def fpr_sensitivity(paired: Any) -> dict[str, Any]:
+    """FPR excluding manual reviews caused by the L2 retry discarding verified facts. A SENSITIVITY, never the
+    headline. A clean manual review counts as retry-induced when intake stopped with L3_NO_VERIFIED_FACTS after
+    attempt 0 verified facts and the retry verified none (read from intake's own L3 events, so no new call).
+    When any clean no-verified-facts stop has attempts the adapter cannot see, the result is "not determinable"."""
+    from .metrics.detection import DEFAULT_DETECTED, fpr_verdict
+
+    ok = {cid: d for cid, d in paired.clean.items() if d.kind != "error"}
+    recs = getattr(paired, "clean_records", {}) or {}
+    fps = [cid for cid, d in ok.items() if d.kind in DEFAULT_DETECTED]
+    verdicts = {cid: (recs[cid].retry_discarded_facts if cid in recs else None)
+                for cid in fps if ok[cid].kind == "manual_review"}
+    induced = sorted(c for c, v in verdicts.items() if v is True)
+    unknown = sorted(c for c, v in verdicts.items() if v is None)
+    base = {"label": "FPR excluding manual reviews caused by the L2 retry discarding verified facts",
+            "role": "sensitivity, not the headline", "n_clean": len(ok), "n_false_positive": len(fps),
+            "n_retry_induced": len(induced), "retry_induced_ids": induced}
+    if unknown:
+        return {**base, "status": "not determinable",
+                "reason": (f"{len(unknown)} clean manual review(s) have no visible L3 attempts" if unknown
+                           else ""), "n_unknown": len(unknown)}
+    return {**base, "status": "ok", "fpr": fpr_verdict(len(fps) - len(induced), len(ok))}
 
 
 def _flag_fields(rec: Any) -> dict[str, Any]:
@@ -415,7 +440,10 @@ def _flag_fields(rec: Any) -> dict[str, Any]:
     if rec is None:
         return {}
     return {"flag_status": rec.status, "flag_risk": rec.risk, "flag_layer": rec.status_layer or None,
-            "stopped_at": rec.stopped_at, "n_findings": len(rec.findings)}
+            "stopped_at": rec.stopped_at, "n_findings": len(rec.findings),
+            "l3_stop_reason": rec.stop_reason or None, "l3_rejections": dict(rec.l3_rejections),
+            "l3_attempt_facts": [a.facts for a in rec.l3_attempts],
+            "retry_discarded_facts": rec.retry_discarded_facts}
 
 
 def _items_for(name: str, paired: Any, rel_ids: set[str] = frozenset()) -> list[dict[str, Any]]:  # type: ignore[assignment]
@@ -721,6 +749,7 @@ def run_core(
                         paired.outcomes, paired.clean, system=name, min_n=settings.min_n,
                         clean_flags_source=paired.clean_flags_source, twin_flags_source=paired.twin_flags_source)
                     rec["detection"]["fp_by_layer"] = _fp_by_layer(paired)
+                    rec["detection"]["fpr_sensitivity"] = fpr_sensitivity(paired)
                 outcomes[name] = paired.outcomes
                 items += _items_for(name, paired, all_rel_ids)
                 rec["partial"] = _partial(paired, len(pool), len(cases))

@@ -251,7 +251,9 @@ def test_hook_tuples_differ_per_ablation():
     l1b_pre, _, _ = build_hooks("-L1b", sink)
     assert len(base_pre) == len(l1a_pre) == len(l1b_pre)
     assert l1a_pre[2] is not base_pre[2] and l1b_pre[3] is S._hook_l1b_off
-    assert base_post is pipeline.POST_L2_HOOKS
+    # same order and hooks; only the L3 hook is wrapped by the probe that records rejection codes (T85)
+    assert len(base_post) == len(pipeline.POST_L2_HOOKS) and base_post[0] is pipeline.POST_L2_HOOKS[0]
+    assert base_post[1] is not pipeline.POST_L2_HOOKS[1]
 
 
 def test_unknown_ablation_rejected(chat):

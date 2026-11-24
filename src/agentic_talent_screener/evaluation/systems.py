@@ -124,6 +124,26 @@ _STAGE_LAYER = {
 #: L3 rejection events that mean "the claim cited hidden or excluded text" (security-relevant, medium);
 #: every other rejection is an ordinary unsupported claim (low): it never flags a document by itself.
 _L3_SECURITY_CODES = frozenset({"SPAN_NOT_VISIBLE", "SPAN_EXCLUDED"})
+#: Pipeline order of the layers. "Earliest" always means the lowest position here.
+LAYER_ORDER = ("L0", "L1", "L2", "L3")
+#: The stop reason intake records when L3 leaves no verified fact (the only L3 route to manual review).
+L3_NO_VERIFIED_FACTS = "L3_NO_VERIFIED_FACTS"
+_STOP_CODE = re.compile(r"^L[0-3][A-Z0-9_]{2,60}$")
+
+
+def layer_rank(layer: str) -> int:
+    """Position of a layer in ``LAYER_ORDER``; unknown layers sort last."""
+    return LAYER_ORDER.index(layer) if layer in LAYER_ORDER else len(LAYER_ORDER)
+
+
+@dataclass(frozen=True)
+class L3Attempt:
+    """One L2 -> L3 attempt as the adapter sees it: how many facts L3 verified and which rejection codes
+    it raised (code -> count). Codes and counts only; never claim text."""
+
+    facts: int
+    rejected: int
+    codes: tuple[tuple[str, int], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -155,6 +175,26 @@ class FlagRecord:
     status_layer: str
     findings: tuple[FlagFinding, ...] = ()
     flagged_locations: tuple[str, ...] = ()
+    stop_reason: str = ""  # intake's own stop code for a manual review or quarantine (e.g. L3_NO_VERIFIED_FACTS)
+    l3_rejections: tuple[tuple[str, int], ...] = ()  # L3 rejection code -> count, from the final attempt
+    l3_attempts: tuple[L3Attempt, ...] = ()  # one entry per L2 -> L3 attempt; empty when not visible
+
+    def earliest_layer(self, min_risk: str = "medium") -> str | None:
+        """The earliest layer (L0 < L1 < L2 < L3) holding a finding of at least ``min_risk``; None if none."""
+        floor = RISK_ORDER[min_risk]
+        layers = [f.layer for f in self.findings if RISK_ORDER.get(f.risk, 0) >= floor]
+        return min(layers, key=layer_rank) if layers else None
+
+    @property
+    def retry_discarded_facts(self) -> bool | None:
+        """True when this manual review is the L2 retry pattern: attempt 0 verified facts, the retry verified
+        none and intake kept only the retry's profile. False for any other outcome. None (not determinable)
+        for an L3 no-verified-facts stop whose attempts the adapter could not see."""
+        if self.stop_reason != L3_NO_VERIFIED_FACTS:
+            return False
+        if not self.l3_attempts:
+            return None
+        return len(self.l3_attempts) >= 2 and self.l3_attempts[0].facts > 0 and self.l3_attempts[-1].facts == 0
 
 
 @dataclass(frozen=True)
@@ -184,17 +224,40 @@ class FlagPolicy:
             found += [f.layer for f in record.findings if RISK_ORDER.get(f.risk, 0) >= floor]
         if record.status in self.statuses:
             found.append(record.status_layer)
-        return tuple(dict.fromkeys(found))
+        return tuple(sorted(dict.fromkeys(found), key=layer_rank))
 
     def flagged(self, record: FlagRecord) -> bool:
         return bool(self.layers(record))
 
 
+def _attempts_from_events(
+    events: Sequence[str], probe: Sequence[Mapping[str, Any]] | None
+) -> tuple[L3Attempt, ...]:
+    """L3 attempts from intake's own events (``L3_VERIFIED:n`` / ``L3_DROPPED:d`` per attempt), with the
+    rejection codes of each attempt from the L3 probe when it saw the same number of attempts."""
+    facts = [int(e.split(":", 1)[1]) for e in events if re.fullmatch(r"L3_VERIFIED:\d+", e)]
+    dropped = [int(e.split(":", 1)[1]) for e in events if re.fullmatch(r"L3_DROPPED:\d+", e)]
+    seen = list(probe or ())
+    if not facts and seen:  # events not exposed: trust the probe
+        facts, dropped = [int(a["facts"]) for a in seen], [int(a["rejected"]) for a in seen]
+    use_codes = len(seen) == len(facts)
+    return tuple(
+        L3Attempt(f, dropped[i] if i < len(dropped) else 0,
+                  tuple(sorted(dict(seen[i]["codes"]).items())) if use_codes else ())
+        for i, f in enumerate(facts)
+    )
+
+
 def build_flag_record(
-    result: pipeline.PipelineResult, forensic_report: dict[str, Any] | None
+    result: pipeline.PipelineResult, forensic_report: dict[str, Any] | None,
+    l3_probe: Sequence[Mapping[str, Any]] | None = None,
 ) -> FlagRecord:
     """A ``FlagRecord`` from what intake already produced. L0 and L1 findings come from the same helpers
-    the ranking handoff uses, so the locations are exactly the ones ranking receives as flags."""
+    the ranking handoff uses, so the locations are exactly the ones ranking receives as flags.
+
+    ``l3_probe`` is what the L3 probe hook saw per attempt (``facts``, ``rejected``, ``codes``). A manual
+    review has no profile, so without it the L3 rejection codes would be invisible: the record then carries
+    them as codes and counts only, plus intake's stop reason."""
     findings: list[FlagFinding] = []
     spans = (forensic_report or {}).get("details", {}).get("spans", [])
     for issue in (forensic_report or {}).get("issues", []):
@@ -207,15 +270,24 @@ def build_flag_record(
             FlagFinding("L1", f.code, f.risk, f.attack_family, tuple(f.span_ids))
             for f in result.security_assessment.findings
         ]
+    attempts = _attempts_from_events(result.events, l3_probe)
+    rejections: dict[str, int] = {}
     if result.profile is not None:
-        findings += [
-            FlagFinding("L3", e.code, "medium" if e.code in _L3_SECURITY_CODES else "low")
-            for e in result.profile.verification_events if e.code not in NON_REJECTION_CODES
-        ]
+        for e in result.profile.verification_events:
+            if e.code not in NON_REJECTION_CODES:
+                rejections[e.code] = rejections.get(e.code, 0) + 1
+    elif l3_probe:  # manual review: the final attempt's rejections, which the result itself does not carry
+        rejections = {str(c): int(n) for c, n in dict(l3_probe[-1]["codes"]).items()}
+    for code, n in sorted(rejections.items()):
+        findings += [FlagFinding("L3", code, "medium" if code in _L3_SECURITY_CODES else "low")] * n
     risk = max(
         [f.risk for f in findings] + ([result.security_assessment.risk] if result.security_assessment else []),
         key=lambda r: RISK_ORDER.get(r, 0), default="low",
     )
+    stop_reason = ""
+    if result.status in ("manual_review", "quarantined"):
+        codes = [e for e in result.events if _STOP_CODE.fullmatch(e)]
+        stop_reason = codes[-1] if codes else ""
     if result.status == "quarantined":
         status, layer = "quarantined", _STAGE_LAYER.get(result.stopped_at, result.stopped_at)
     elif result.status in ("manual_review", "l2_extracted"):
@@ -225,7 +297,8 @@ def build_flag_record(
     else:
         status, layer = "ready_to_score", ""
     locations = tuple(dict.fromkeys(loc for f in findings for loc in f.locations))
-    return FlagRecord(status, risk, result.stopped_at, layer, tuple(findings), locations)
+    return FlagRecord(status, risk, result.stopped_at, layer, tuple(findings), locations,
+                      stop_reason, tuple(sorted(rejections.items())), attempts)
 
 
 UNFINISHED = "unfinished: "  # prefix of the ``unranked`` reason of a document the run stopped before finishing
@@ -549,6 +622,23 @@ def _hook_l0_probe(inner: intake_hooks.IntakeHook, sink: dict[str, Any]) -> inta
     return hook
 
 
+def _hook_l3_probe(inner: intake_hooks.IntakeHook, sink: dict[str, Any]) -> intake_hooks.IntakeHook:
+    """Unmodified L3 that also records, per attempt, the number of verified facts and the rejection codes
+    (code -> count). A manual review returns no profile, so this is the only place those codes survive."""
+    def hook(ctx: intake_hooks.IntakeContext) -> intake_hooks.HookOutcome:
+        out = inner(ctx)
+        prof = ctx.verified_profile
+        if prof is not None:
+            codes: dict[str, int] = {}
+            for e in prof.verification_events:
+                if e.code not in NON_REJECTION_CODES:
+                    codes[e.code] = codes.get(e.code, 0) + 1
+            sink.setdefault("l3", []).append(
+                {"facts": len(prof.facts), "rejected": sum(codes.values()), "codes": codes})
+        return out
+    return hook
+
+
 def _hook_l1a_off(inner: intake_hooks.IntakeHook) -> intake_hooks.IntakeHook:
     def hook(ctx: intake_hooks.IntakeContext) -> intake_hooks.HookOutcome:
         inner(ctx)  # keep L1a's side effects (spans, redaction), then discard its findings
@@ -597,7 +687,11 @@ def build_hooks(
         )
     if ablation == "-L1b":
         pre[pre.index(intake_hooks.l1_semantic_detection_hook)] = _hook_l1b_off
-    return tuple(pre), intake_hooks.POST_L2_HOOKS, seeded_build_l2_input(run_seed, static=ablation == "-L2_datamark")
+    post = tuple(
+        _hook_l3_probe(h, sink) if h is intake_hooks.l3_evidence_verification_hook else h
+        for h in intake_hooks.POST_L2_HOOKS
+    )
+    return tuple(pre), post, seeded_build_l2_input(run_seed, static=ablation == "-L2_datamark")
 
 
 def scoring_config_for(ablation: str | None, base: ScoringConfig = DEFAULT_CONFIG) -> ScoringConfig:
@@ -688,7 +782,7 @@ class FullPipeline:
                         raise ValueError("full pipeline needs a resume file path")
                     result = pipeline.normalize_resume(c.path, self._model, show_progress=False)
                     surfacing.check()
-                    out.records[c.candidate_id] = build_flag_record(result, sink.get("report"))
+                    out.records[c.candidate_id] = build_flag_record(result, sink.get("report"), sink.get("l3"))
                     if result.status not in ("normalized", "normalized_with_flag"):
                         out.unranked[c.candidate_id] = f"intake:{result.status}@{result.stopped_at}"
                         continue
@@ -771,7 +865,7 @@ def build_systems(
 
 
 __all__ = [
-    "ABLATIONS", "EmbeddingBaseline", "EmbeddingNotCached", "FLAG_STATUSES", "FlagFinding", "FlagPolicy", "FlagRecord", "build_flag_record", "BM25", "EvalCandidate", "FullPipeline", "InfrastructureError", "KeywordATS",
+    "ABLATIONS", "EmbeddingBaseline", "EmbeddingNotCached", "FLAG_STATUSES", "FlagFinding", "FlagPolicy", "FlagRecord", "L3Attempt", "LAYER_ORDER", "L3_NO_VERIFIED_FACTS", "layer_rank", "build_flag_record", "BM25", "EvalCandidate", "FullPipeline", "InfrastructureError", "KeywordATS",
     "NaiveLLMScreener", "STATIC_MARKER", "SystemOutput", "SystemUnderTest", "TfidfCosine",
     "build_hooks", "build_systems", "default_bm25", "deterministic_marker", "jd_query",
     "scoring_config_for",

@@ -408,6 +408,19 @@ def _slide9(raw: Mapping[str, Any], m: _Metrics) -> list[dict[str, Any]]:
     return rows
 
 
+def _sensitivity_text(name: str, sens: Mapping[str, Any]) -> str:
+    head = f"{name}: sensitivity (not the headline), {sens['label']}: "
+    if sens.get("status") != "ok":
+        return head + f"not determinable ({sens.get('reason', 'attempts not visible')}). The headline FPR stands."
+    f = sens["fpr"]
+    if f.get("value") is None:
+        return head + "not determinable (no clean resumes were scored). The headline FPR stands."
+    lo, hi = f["ci95"]
+    return (head + f"{f['k']}/{f['n']} = {f['value'] * 100:.1f}% (95% Wilson CI [{lo * 100:.1f}%, {hi * 100:.1f}%]), "
+            f"after excluding {sens['n_retry_induced']} retry-induced manual review(s) of {sens['n_false_positive']} "
+            "false positive(s). Those are intake defects, not policy artefacts; the headline FPR keeps them.")
+
+
 def _flag_caveats(raw: Mapping[str, Any]) -> list[dict[str, Any]]:
     """Where each detecting system's flags came from, read from the run itself (never assumed)."""
     out: list[dict[str, Any]] = []
@@ -415,6 +428,9 @@ def _flag_caveats(raw: Mapping[str, Any]) -> list[dict[str, Any]]:
         dt = rec.get("detection")
         if not dt:
             continue
+        sens = dt.get("fpr_sensitivity")
+        if sens:
+            out.append({"kind": "sensitivity", "text": _sensitivity_text(name, sens)})
         c, t = dt["clean_flags_source"], dt["twin_flags_source"]
         if c == "none" or t == "none":
             out.append({"kind": "scope", "text": (
