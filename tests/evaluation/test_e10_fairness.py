@@ -539,20 +539,35 @@ def test_results_and_report_lead_with_the_worst_unit(monkeypatch, tmp_path):
     assert "Verdict unit (worst group or pair)" in text and "pooled context, not the verdict" in text
 
 
-def test_dry_run_says_which_units_are_conclusive_at_this_many_bases(proj, capsys):
+def test_dry_run_counts_the_real_uneven_groups_and_gives_the_minimum_bases(proj, capsys):
     base = ["run", "--suite", "fairness", "--dry-run", "--systems", "full_engine", "--allow-paid", "--budget-usd", "0.5",
-            "--model-policy", "paid-direct", "--n-jds", "1"]
-    assert cli.main([*base, "--n-bases", "30"]) == 0
+            "--model-policy", "paid-direct", "--n-jds", "1", "--pool-size", "150"]
+    assert cli.main([*base, "--n-bases", "45", "--seed", "0"]) == 0
     out = capsys.readouterr().out
-    assert "n = 20 bases per target group" in out and "45 bases or more" in out and "10 per directed pair" in out
-    assert "fail only if a shift is proven, else not measurable (n<min)" in out and "runs needed: at least 2 run(s)" in out
-    assert cli.main([*base, "--n-bases", "90"]) == 0
+    assert "'name_set_1': 20, 'name_set_2': 8, 'name_set_3': 17" in out  # the real counts, not 15/15/15
+    assert "college: bases per group {'tier_1': 12, 'tier_2': 26, 'tier_3': 7}; smallest target-group n = 19" in out
+    assert "cannot pass" in out and "smallest pair n = 7 (detail, n<min)" in out
+    assert "(seed 0, min-verdict-n 30): 63; this plan has 45, NOT enough" in out
+    assert "forecast at the minimum 63 bases: about 2268 calls" in out and "at least 4 run(s)" in out
+    assert cli.main([*base, "--n-bases", "45", "--seed", "1"]) == 0
+    assert "(seed 1, min-verdict-n 30): 61;" in capsys.readouterr().out
+    assert cli.main([*base, "--n-bases", "63", "--seed", "0"]) == 0
     out = capsys.readouterr().out
-    assert "n = 60 bases per target group" in out and "30 per directed pair (detail: conclusive" in out
-    assert "pass or fail" in out
-    assert cli.main([*base, "--n-bases", "60"]) == 0
-    out = capsys.readouterr().out
-    assert "20 per directed pair (detail: reads not measurable (n<min)" in out and "pass or fail" in out
+    assert "this plan has 63, enough" in out and "can pass" in out and "cannot pass" not in out
+    assert "forecast at the minimum" not in out  # the plan is already at the minimum
+
+
+def test_min_bases_for_pass_is_the_first_size_where_every_target_group_reaches_min_n():
+    from agentic_talent_screener.evaluation.fairness_estimate import group_counts, min_bases_for_pass, unit_sizes
+
+    for seed, expected in ((0, 63), (1, 61)):
+        m = min_bases_for_pass(seed, 30)
+        assert m == expected
+        at = group_counts(seed, m)
+        assert all(unit_sizes(a, at[a], m)[0] >= 30 for a in fp.ATTRIBUTES)
+        before = group_counts(seed, m - 1)
+        assert any(unit_sizes(a, before[a], m - 1)[0] < 30 for a in fp.ATTRIBUTES)
+    assert min_bases_for_pass(0, 30, limit=40) is None  # not reachable within the search limit
 
 
 # --------------------------------------------------------------------------- F1 and F2 (QA T90, PO decision)
