@@ -19,6 +19,7 @@ from .datasets import fetch as fetching
 from .datasets.synthetic import safe_output_dir
 
 SUITE = "injections"
+HA_SUITE = "hiring_audit"
 NOT_BUILT = ("esco",)  # named in the CLI choices, out of scope for E8
 
 
@@ -28,6 +29,10 @@ def register(data_parser: argparse.ArgumentParser, run_parser: argparse.Argument
     run_parser.add_argument("--l1b", action="store_true",
                             help="injections suite: also score L1b (LLM judge). Free models only, counted by "
                                  "--max-llm-calls, cached privately under data/eval/injections; with --offline only cached answers are used")
+    run_parser.add_argument("--ha-bases", type=int, default=20,
+                            help="hiring_audit suite: base CVs sampled (each with its clean original and the chosen variants)")
+    run_parser.add_argument("--ha-variants", default="all", metavar="all|A1,A3,...",
+                            help="hiring_audit suite: the dataset's own variant ids A1-A10 (not our families), or all")
     run_parser.add_argument("--injections-split", choices=["train", "test", "all"], default="all")
     run_parser.add_argument("--injections-limit", type=int, default=None, help="injections suite: score only the first N rows")
 
@@ -156,4 +161,45 @@ def run(args: argparse.Namespace, root: Path, runs_dir: Path) -> int:
     print(f"report: {run_dir / 'report.md'}")
     if result["l1b_stopped"]:
         print(f"note: L1b stopped early ({result['l1b_stopped']}); L1b figures cover scored rows only", file=sys.stderr)
+    return 0
+
+
+def run_hiring_audit(args: argparse.Namespace, root: Path, runs_dir: Path) -> int:
+    """``run --suite hiring_audit``: the HiringAudit CVs through full_engine and the baselines (M2, real dataset).
+
+    Spend rules are the core suite's (free-first; paid only with --allow-paid inside the per-run and phase caps, and
+    --max-llm-calls). ``--dry-run`` prints the forecast and does nothing else. JDs are our synthetic set: --n-jds of
+    them, the first --robustness-jds attacked (1 by default)."""
+    from .budget import MAX_RUN_BUDGET_USD
+    from .cli import _jds_count
+    from .datasets import hiring_audit_suite as hs
+    from .runner import CoreSettings, resolve_systems
+
+    if args.budget_usd is not None and args.budget_usd > 0 and not args.allow_paid:
+        raise ValueError("--budget-usd above 0 needs --allow-paid")
+    budget = (MAX_RUN_BUDGET_USD if args.budget_usd is None else args.budget_usd) if args.allow_paid else 0.0
+    if args.allow_paid and budget <= 0:
+        raise ValueError("--allow-paid needs --budget-usd above 0")
+    if not 1 <= args.ha_bases <= 100:
+        raise ValueError("--ha-bases must be between 1 and 100")
+    variants = hs.parse_variants(args.ha_variants)
+    systems = hs.DEFAULT_SYSTEMS if args.systems == "default" else resolve_systems(args.systems)
+    settings = CoreSettings(
+        suite="robustness", systems=systems, seed=args.seed, pool_size=args.ha_bases, n_bases=args.ha_bases,
+        n_jds=args.n_jds, robustness_jds=args.n_jds if args.robustness_jds == "all" else _jds_count(args.robustness_jds),
+        allow_paid=args.allow_paid, budget_usd=budget, switch_after_429=args.rate_limit_switch_after, l3=args.l3,
+        model_policy=args.model_policy, min_n=args.min_verdict_n, offline=args.offline, max_llm_calls=args.max_llm_calls,
+        replay_run=args.replay_run, runs_dir=args.runs_dir)
+    if args.dry_run:
+        print(hs.forecast_text(settings, variants, root))
+        return 0
+    try:
+        run_dir = hs.execute_ha(settings, variants, base=root, runs_dir=runs_dir, run_id=args.run_id)
+    except FileNotFoundError as exc:
+        print(f"{exc}", file=sys.stderr)
+        return 1
+    print(f"run directory: {run_dir}")
+    print(f"report: {run_dir / 'report.md'}")
+    print("nothing from the dataset is committed: rendered CVs and the private cache are under data/eval/hiring_audit/",
+          file=sys.stderr)
     return 0
