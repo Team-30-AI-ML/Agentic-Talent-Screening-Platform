@@ -163,7 +163,7 @@ def test_allow_paid_with_zero_cap_refuses():
         BudgetGuard(0.0, allow_paid=True).check(PAID)
 
 
-@pytest.mark.parametrize("bad", [math.nan, math.inf, -math.inf, -0.1, 0.51, True, "0.1", None])
+@pytest.mark.parametrize("bad", [math.nan, math.inf, -math.inf, -0.1, 2.01, True, "0.1", None])
 def test_bad_budgets_refused(bad):
     with pytest.raises(ValueError):
         valid_budget(bad)
@@ -171,7 +171,7 @@ def test_bad_budgets_refused(bad):
         BudgetGuard(bad, allow_paid=True)
 
 
-@pytest.mark.parametrize("bad", ["nan", "inf", "-1", "0.51"])
+@pytest.mark.parametrize("bad", ["nan", "inf", "-1", "2.01"])
 def test_cli_budget_refused(bad):
     with pytest.raises(SystemExit):
         main(["run", "--allow-paid", "--budget-usd", bad])
@@ -183,8 +183,8 @@ def test_cli_budget_needs_allow_paid(capsys):
 
 
 def test_config_ceiling():
-    assert EvalConfig(budget_usd=0.5).budget_usd == 0.5
-    for bad in (0.51, math.nan, -1):
+    assert EvalConfig(budget_usd=0.5).budget_usd == 0.5 and EvalConfig(budget_usd=2.0).budget_usd == 2.0
+    for bad in (2.01, math.nan, -1):
         with pytest.raises(ValueError):
             EvalConfig(budget_usd=bad)
 
@@ -951,7 +951,7 @@ def test_phase_open_cli_refuses_usage_below_committed_baseline(tmp_path, monkeyp
 
 
 @pytest.mark.parametrize("argv", [["run", "--budget-usd", "0.01"], ["run", "--allow-paid", "--budget-usd", "0"],
-                                  ["run", "--allow-paid", "--budget-usd", "0.6"]])
+                                  ["run", "--allow-paid", "--budget-usd", "2.1"]])
 def test_cli_refuses_inconsistent_paid_flags(argv):
     try:
         rc = main(argv)
