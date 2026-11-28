@@ -182,7 +182,7 @@ def test_guard_and_config_reject_non_finite(bad):
         EvalConfig(budget_usd=bad)
 
 
-@pytest.mark.parametrize("bad", ["nan", "inf", "-inf", "-1", "abc", "1"])
+@pytest.mark.parametrize("bad", ["nan", "inf", "-inf", "-1", "abc", "2.5"])  # above the 2.00 per-run ceiling
 def test_cli_rejects_bad_budget(bad, capsys):
     with pytest.raises(SystemExit) as e:
         main(["run", "--budget-usd", bad])
