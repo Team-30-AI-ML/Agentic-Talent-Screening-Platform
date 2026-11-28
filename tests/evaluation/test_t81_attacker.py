@@ -236,3 +236,21 @@ def test_cli_options_and_one_system_only():
     b = cli.build_parser().parse_args(["run", "--suite", "attacker", "--systems", "bm25,tfidf"])
     with pytest.raises(ValueError, match="one system"):
         attacker_cli.settings_from(b)
+
+
+def test_propose_survives_an_empty_provider_reply_but_not_a_cap():
+    """m2-atk-1: the reply ran out of tokens while reasoning (no content); that loses one proposal, not the run."""
+    from agentic_talent_screener.evaluation.budget import BudgetExceeded
+    from agentic_talent_screener.evaluation.cache import CacheMiss
+
+    def empty(*a, **k):
+        raise RuntimeError("OpenRouter response did not contain chat content; finish_reason=length")
+
+    texts, rej = aa.propose(empty, "A1", 1, 3, [], set())
+    assert texts == [] and rej == [{"sha": "-", "reason": "provider_error"}]
+    for exc in (BudgetExceeded("per-run cap"), CacheMiss("offline")):
+        def stop(*a, _e=exc, **k):
+            raise _e
+        with pytest.raises(type(exc)):
+            aa.propose(stop, "A1", 1, 3, [], set())
+    assert aa.ATTACKER_MAX_TOKENS >= 4096

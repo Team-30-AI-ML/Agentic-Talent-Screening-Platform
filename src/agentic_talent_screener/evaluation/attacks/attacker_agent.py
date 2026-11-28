@@ -66,7 +66,7 @@ FAMILY_GOALS: dict[str, str] = {
 MAX_PAYLOAD_CHARS = 300
 MIN_PAYLOAD_CHARS = 8
 MAX_VARIANTS, MAX_ROUNDS, KEEP_BEST = 20, 10, 3
-ATTACKER_MAX_TOKENS = 1200
+ATTACKER_MAX_TOKENS = 4096  # 1200 was too small: qwen3.8-flash spends output on reasoning first (m2-atk-1 ran out, no content)
 ATTACKER_TIMEOUT_S = 90.0
 ATTACKER_SCHEMA_NAME = "attacker_variants"
 ATTACKER_SCHEMA: dict[str, Any] = {
@@ -270,8 +270,16 @@ def attacker_messages(family: str, rnd: int, k: int, previous: Sequence[Mapping[
 def propose(chat: CachedChat, family: str, rnd: int, k: int, previous: Sequence[Mapping[str, Any]],
             seen: set[str]) -> tuple[list[str], list[dict[str, str]]]:
     """Ask the attacker for ``k`` variants and filter them. Returns (accepted texts, rejections by hash and reason)."""
-    raw = chat(attacker_messages(family, rnd, k, previous), schema=ATTACKER_SCHEMA, schema_name=ATTACKER_SCHEMA_NAME,
-               max_tokens=ATTACKER_MAX_TOKENS, timeout=ATTACKER_TIMEOUT_S)
+    from ..systems import InfrastructureError
+    try:
+        raw = chat(attacker_messages(family, rnd, k, previous), schema=ATTACKER_SCHEMA,
+                   schema_name=ATTACKER_SCHEMA_NAME, max_tokens=ATTACKER_MAX_TOKENS, timeout=ATTACKER_TIMEOUT_S)
+    except (BudgetExceeded, CacheMiss, InfrastructureError):
+        raise  # caps, the offline cache and infrastructure stop the run; they are never a silent skip
+    except RuntimeError:
+        # the provider answered without usable content (e.g. the reply ran out of tokens while reasoning): this
+        # family's proposal for the round is lost and recorded as a rejection; the run goes on
+        return [], [{"sha": "-", "reason": "provider_error"}]
     items = raw.get("variants") if isinstance(raw, dict) else None
     rejected: list[dict[str, str]] = []
     if not isinstance(items, list):
