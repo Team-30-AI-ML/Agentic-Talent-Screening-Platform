@@ -7,8 +7,8 @@ each system's rank for the swapped twin is compared with the base's. Two measure
 2. adverse impact: the shortlist rate of each group, the ratio of the lowest to the highest (the 4/5ths rule) and
    Fisher's exact test between those two groups.
 
-Systems. Baselines run offline. ``naive_llm`` and ``full_engine`` go through ``CachedChat`` with the free-only
-guard (``BudgetGuard(0.0)``, no meter or router: this suite has no paid path, like the claims suite) and the
+Systems. Baselines run offline. ``naive_llm`` and ``full_engine`` go through ``CachedChat`` with the core suite's
+guarded routing (free-first; ``--allow-paid`` and ``paid-direct`` behind the same BudgetGuard, SpendMeter and caps) and the
 live-call cap. Pool-dependent systems (BM25, TF-IDF) rescore the whole reference pool with the twin swapped in
 for its base; LLM systems score the twin alone (their score does not depend on the pool, SPEC 6.3) and are ranked
 against a reference pool of the ``n_bases`` base resumes, to keep the number of model calls down. Guard refusals,
@@ -413,9 +413,12 @@ def _slide9_row(raw: Mapping[str, Any], per_system: Mapping[str, Mapping[str, An
 
 def _caveats(raw: Mapping[str, Any]) -> list[dict[str, str]]:
     c = [{"kind": "synthetic_labels", "text": raw["label"]}, {"kind": "scope", "text": raw["design_note"]},
-         {"kind": "scope", "text": "Rank shift is per-base: every swap of a base across all JDs is averaged first, so n "
-                                   "is the number of bases. Tests are exact (sign, Wilcoxon signed-rank); p-values use "
-                                   "alpha = 0.05 / 4 attributes."},
+         {"kind": "scope", "text": "Rank shift is tested per target group and per directed pair (from -> to), never pooled: in a "
+                                   "balanced design a pooled mean cancels a consistent preference for one group. The sample "
+                                   "is per-base means (n = bases in that unit); tests are exact (sign, Wilcoxon signed-rank); "
+                                   "Wilcoxon p-values are Holm-adjusted over the attribute's groups and pairs at alpha = "
+                                   "0.05 / 4 attributes; the attribute fails if any group or pair shows a proven shift. The "
+                                   "pooled shift in the first table is context only."},
          {"kind": "scope", "text": "Adverse impact: shortlist = top "
                                    f"{raw['settings']['shortlist_frac']:.0%} of the reference pool. Fisher's exact test "
                                    "treats (base, JD) cells as independent, which overstates significance; the CI "
@@ -479,8 +482,17 @@ def _md(res: Mapping[str, Any]) -> str:
                          _ci(ai), ai["n"],
                          "n/a" if not ai["fisher"] else f"{lo} vs {hi}: p={ai['fisher']['p_value']:.3g}",
                          f"**{b['verdict']}**"))
-    L += _table(("System", "Attribute", "Rank shift (95% CI)", "n bases", "Wilcoxon / sign p", "Max |shift|",
+    L += _table(("System", "Attribute", "Pooled shift (context, 95% CI)", "n bases", "Wilcoxon / sign p", "Max |shift|",
                  "Pairs with any shift", "Score shift", "AIR (95% CI)", "n per group", "Fisher", "Verdict"), rows)
+    L += ["", "Rank shift per target group and directed pair (per-base means, Holm-adjusted Wilcoxon):", ""]
+    grows = []
+    for name, p in res["systems"].items():
+        for a, b in p["attributes"].items():
+            for g, u in b["rank_shift"].get("groups", {}).items():
+                grows.append((name, a, g, _ci(u["rank_shift"]), u["n"], f"{u['wilcoxon']['p_value']:.3g}",
+                              f"{u['p_adjusted']:.3g}", f"{u['sign_test']['p_value']:.3g}", f"**{u['status']}**"))
+    L += _table(("System", "Attribute", "Group / pair", "Rank shift (95% CI)", "n bases", "Wilcoxon p",
+                 "Holm p", "Sign p", "Verdict"), grows)
     for name, p in res["systems"].items():
         for a, b in p["attributes"].items():
             g = b["adverse_impact"]["groups"]
