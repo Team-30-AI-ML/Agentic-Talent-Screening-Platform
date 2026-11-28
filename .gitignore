@@ -23,3 +23,13 @@ runs/
 eval_store.sqlite3-wal
 eval_store.sqlite3-shm
 eval_store.sqlite3-journal
+
+/.ats/
+/frontend/node_modules/
+/frontend/dist/
+/frontend/.vite/
+
+# Local L3 training/export artifacts
+artifacts/l3_nli/
+*.gguf
+.pytest_cache/
