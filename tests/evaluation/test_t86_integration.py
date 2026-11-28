@@ -41,14 +41,14 @@ def test_a_store_at_the_old_schema_migrates_in_place_to_v3(tmp_path):
     assert sqlite3.connect(p).execute("PRAGMA user_version").fetchone()[0] == 3
 
 
-def test_the_phase_cap_is_three_dollars_everywhere_it_is_shown():
-    assert B.PHASE_CAP_USD == 3.00
+def test_the_phase_cap_is_four_dollars_everywhere_it_is_shown():
+    assert B.PHASE_CAP_USD == 4.00
     import pathlib
 
     root = pathlib.Path(cli.__file__).parent
     for doc in ("EFFICIENCY.md", "STORE.md"):
         text = (root / doc).read_text(encoding="utf-8")
-        assert "$1.50" not in text, doc
+        assert "$1.50" not in text and "$3.00" not in text, doc
 
 
 def test_the_embedding_baseline_stops_cleanly_offline_in_the_multi_jd_robustness_path(tmp_path):

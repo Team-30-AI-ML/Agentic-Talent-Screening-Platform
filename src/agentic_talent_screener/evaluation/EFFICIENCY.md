@@ -94,7 +94,7 @@ headroom held back (the last 50 paid calls stay at worst case, so lag in /key or
 cap $0.50 per run: each call settles to its billed cost, so the cap stops full_engine after about 155 of 180 documents (it cannot finish); if the provider reports no usage the worst case stays reserved and the cap stops it after about 24 documents
 runs needed: 2: the first run plus 1 resumed run(s) of up to $0.50 each (each run can settle about $0.28 after the $0.20 hold and one worst-case call, and send at most 500 requests); every run starts where the cache ends, so the answers already paid for are free (if nothing were cached)
 warning: full_engine cannot finish under $0.50 in one run: it needs about $0.58 (180 documents); it takes resumed runs, or shrink --pool-size, --n-bases or --twins-per-base
-hard caps: $0.50 per run and $3.00 for phase M1, measured from OpenRouter /key; --max-llm-calls 500 stops after that many sent requests (the plan needs about 594, so it may stop early)
+hard caps: $0.50 per run and $4.00 for phase M1, measured from OpenRouter /key; --max-llm-calls 500 stops after that many sent requests (the plan needs about 594, so it may stop early)
 ```
 naive_llm is left out of the paid run: ranking and lift stay not measurable at one JD whatever is spent. If the provider returns no usage block, each call keeps its worst case and the cap stops the run after about 33 documents with no full_engine result. Raising the cap or the budget above $0.50 needs approval.
 
