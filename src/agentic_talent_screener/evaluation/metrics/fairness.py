@@ -185,11 +185,18 @@ def shift_summary(rows: Sequence[Mapping[str, object]], *, min_n: int, alpha: fl
     for k, u in units.items():
         u["p_adjusted"] = adj[k]
         u["status"] = _shift_status(u, min_n, alpha, margin, adj[k])
+        u["kind"] = "pair" if k.startswith("pair: ") else "target"
+        # a directed pair below min_n is detail: reported, never blocks a pass (a proven shift still fails)
+        u["detail_only"] = bool(u["kind"] == "pair" and int(u["n"]) < min_n and u["status"] != "fail")  # type: ignore[arg-type]
+    deciding = {k: u for k, u in units.items() if not u["detail_only"]}
     out["groups"] = units
     out["family_size"] = len(units)
-    out["worst_unit"] = _worst_unit(units)
+    out["worst_unit"] = _worst_unit(deciding)
     out["pooled_context"] = True  # top-level n, rank_shift and tests above are POOLED context, never the verdict
-    out["status"] = _worst([str(u["status"]) for u in units.values()]) if units else \
+    out["verdict_rule"] = ("fail if any group or pair is proven shifted (Holm, CI excludes 0) at any n; pass when every "
+                           "target-group unit passes at n >= min_n; target groups below min_n read not measurable (n<min); "
+                           "directed pairs below min_n are detail and do not block a pass")
+    out["status"] = _worst([str(u["status"]) for u in deciding.values()]) if deciding else \
         "not measurable (no scored swap pairs)"
     return out
 

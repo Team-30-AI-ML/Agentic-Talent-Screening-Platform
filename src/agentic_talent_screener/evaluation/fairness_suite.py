@@ -423,7 +423,10 @@ def _caveats(raw: Mapping[str, Any]) -> list[dict[str, str]]:
                                    "balanced design a pooled mean cancels a consistent preference for one group. The sample "
                                    "is per-base means (n = bases in that unit); tests are exact (sign, Wilcoxon signed-rank); "
                                    "Wilcoxon p-values are Holm-adjusted over the attribute's groups and pairs at alpha = "
-                                   "0.05 / 4 attributes; the attribute fails if any group or pair shows a proven shift. The "
+                                   "0.05 / 4 attributes; the attribute fails if any group or pair shows a proven shift (at any n). "
+                                   "It passes when every target-group unit passes at n >= min-verdict-n; target groups "
+                                   "below that read not measurable (n<min). Directed pairs below min-verdict-n are "
+                                   "detail only: reported as not measurable (n<min), they do not block a pass. The "
                                    "pooled shift in the first table is context only."},
          {"kind": "scope", "text": "Adverse impact: shortlist = top "
                                    f"{raw['settings']['shortlist_frac']:.0%} of the reference pool. Fisher's exact test "
@@ -449,10 +452,11 @@ def _caveats(raw: Mapping[str, Any]) -> list[dict[str, str]]:
 
 
 def _ci(m: Mapping[str, Any] | None, nd: int = 2) -> str:
-    if not m or m.get("value") is None:
+    v = None if not m else m.get("value", m.get("mean"))
+    if v is None:
         return "n/a"
     ci = m.get("ci95")
-    return f"{m['value']:.{nd}f}" + (f" [{ci[0]:.{nd}f}, {ci[1]:.{nd}f}]" if ci else "")
+    return f"{v:.{nd}f}" + (f" [{ci[0]:.{nd}f}, {ci[1]:.{nd}f}]" if ci else "")
 
 
 def _md(res: Mapping[str, Any]) -> str:
@@ -496,7 +500,8 @@ def _md(res: Mapping[str, Any]) -> str:
         for a, b in p["attributes"].items():
             for g, u in b["rank_shift"].get("groups", {}).items():
                 grows.append((name, a, g, _ci(u["rank_shift"]), u["n"], f"{u['wilcoxon']['p_value']:.3g}",
-                              f"{u['p_adjusted']:.3g}", f"{u['sign_test']['p_value']:.3g}", f"**{u['status']}**"))
+                              f"{u['p_adjusted']:.3g}", f"{u['sign_test']['p_value']:.3g}",
+                              f"**{u['status']}**" + (" (detail only, does not block a pass)" if u.get("detail_only") else "")))
     L += _table(("System", "Attribute", "Group / pair", "Rank shift (95% CI)", "n bases", "Wilcoxon p",
                  "Holm p", "Sign p", "Verdict"), grows)
     for name, p in res["systems"].items():

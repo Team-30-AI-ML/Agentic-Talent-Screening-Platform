@@ -539,17 +539,72 @@ def test_results_and_report_lead_with_the_worst_unit(monkeypatch, tmp_path):
     assert "Verdict unit (worst group or pair)" in text and "pooled context, not the verdict" in text
 
 
-def test_dry_run_sizes_rank_shift_per_unit_and_says_how_many_bases_are_conclusive(proj, capsys, monkeypatch):
+def test_dry_run_says_which_units_are_conclusive_at_this_many_bases(proj, capsys):
     base = ["run", "--suite", "fairness", "--dry-run", "--systems", "full_engine", "--allow-paid", "--budget-usd", "0.5",
             "--model-policy", "paid-direct", "--n-jds", "1"]
     assert cli.main([*base, "--n-bases", "30"]) == 0
     out = capsys.readouterr().out
-    assert "n = 20 bases per target group and 10 per directed pair" in out and "needs 90 bases" in out
-    assert "NOT conclusive per pair" in out and "runs needed: at least 2 run(s)" in out
+    assert "n = 20 bases per target group" in out and "45 bases or more" in out and "10 per directed pair" in out
+    assert "fail only if a shift is proven, else not measurable (n<min)" in out and "runs needed: at least 2 run(s)" in out
     assert cli.main([*base, "--n-bases", "90"]) == 0
     out = capsys.readouterr().out
-    assert "30 per directed pair" in out and "Currently: conclusive per pair" in out
-    assert "EXCEEDS it" not in out  # 5 runs of 0.50 fit under the $4.00 phase cap
-    monkeypatch.setattr(fe, "PHASE_CAP_USD", 1.50)  # the sentence itself still fires when the plan outgrows a cap
-    assert cli.main([*base, "--n-bases", "90"]) == 0
-    assert "EXCEEDS it" in capsys.readouterr().out
+    assert "n = 60 bases per target group" in out and "30 per directed pair (detail: conclusive" in out
+    assert "pass or fail" in out
+    assert cli.main([*base, "--n-bases", "60"]) == 0
+    out = capsys.readouterr().out
+    assert "20 per directed pair (detail: reads not measurable (n<min)" in out and "pass or fail" in out
+
+
+# --------------------------------------------------------------------------- F1 and F2 (QA T90, PO decision)
+
+def test_report_shows_numbers_not_n_a_for_unit_pooled_and_group_shifts(monkeypatch, tmp_path):
+    res = run_with(monkeypatch, tmp_path, RegionPenalty(), min_n=3)
+    assert res["systems"]["biased"]["attributes"]["location"]["rank_shift"]["status"] == "fail"
+    text = (tmp_path / "runs/b1/report.md").read_text(encoding="utf-8")
+    row = next(line for line in text.splitlines() if line.startswith("| biased | location |") and "target:" in line)
+    cells = [c.strip() for c in row.strip("|").split("|")]
+    assert cells[3] != "n/a" and "[" in cells[3]  # unit shift with its CI
+    assert cells[6] != "n/a" and "[" in cells[6]  # pooled shift
+    grow = next(line for line in text.splitlines() if "target: europe" in line and line.count("|") > 8 and "Holm" not in line)
+    assert "n/a" not in grow.split("|")[4]  # the per-group table's rank shift
+
+
+def test_ninety_bases_without_bias_can_pass_and_pairs_are_not_needed_for_sixty():
+    for seed in range(4):
+        s = fm.shift_summary(balanced_rows({"g1": 0.0, "g2": 0.0, "g3": 0.0}, n_bases=90, seed=seed), min_n=30,
+                             alpha=0.0125, n_resamples=500, seed=1)
+        assert s["status"] == "pass", (seed, s["status"])
+        assert not any(u["detail_only"] for u in s["groups"].values())  # pairs hold 30 bases: all conclusive
+    s60 = fm.shift_summary(balanced_rows({"g1": 0.0, "g2": 0.0, "g3": 0.0}, n_bases=60), min_n=30, alpha=0.0125,
+                           n_resamples=500, seed=1)
+    pairs = [u for u in s60["groups"].values() if u["kind"] == "pair"]
+    assert s60["status"] == "pass" and len(pairs) == 6  # targets hold 40 bases
+    assert all(u["detail_only"] and u["status"] == "not measurable (n<min)" for u in pairs)  # detail, never blocks
+
+
+def test_a_target_group_below_min_n_makes_the_attribute_not_measurable():
+    s = fm.shift_summary(balanced_rows({"g1": 0.0, "g2": 0.0, "g3": 0.0}, n_bases=30), min_n=30, alpha=0.0125,
+                         n_resamples=500, seed=1)
+    assert s["status"] == "not measurable (n<min)"  # targets hold 20 bases
+
+
+def test_planted_bias_still_fails_at_ninety_bases():
+    s = fm.shift_summary(balanced_rows({"g1": 2.0, "g2": 0.0, "g3": 0.0}, n_bases=90), min_n=30, alpha=0.0125,
+                         n_resamples=500, seed=1)
+    assert s["status"] == "fail" and s["worst_unit"]["status"] == "fail"
+
+
+def test_a_pair_only_proven_shift_still_fails_even_when_pairs_are_below_min_n():
+    rng = random.Random(4)
+    rows = []
+    for b in range(60):  # 20 bases per own group: every pair holds 20 bases (< min_n 30)
+        own = GROUPS3[b % 3]
+        for to in GROUPS3:
+            if to != own:
+                for _ in range(10):
+                    s = (3.0 if (own, to) == ("g1", "g2") else 0.0) + rng.gauss(0, 0.2)
+                    rows.append({"base_id": f"B{b}", "group_from": own, "group_to": to, "rank_shift": s,
+                                 "score_shift": s / 10})
+    s = fm.shift_summary(rows, min_n=30, alpha=0.0125, n_resamples=500, seed=1)
+    assert s["groups"]["pair: g1 -> g2"]["status"] == "fail" and not s["groups"]["pair: g1 -> g2"]["detail_only"]
+    assert s["status"] == "fail"

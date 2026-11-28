@@ -56,10 +56,12 @@ def estimate_fairness_text(settings) -> str:
         f"({docs} documents with the bases) per LLM system; {jds} JDs; systems {', '.join(settings.systems)}; "
         f"model policy {settings.model_policy}",
         f"statistics: rank shift is tested per unit, never pooled. With {settings.n_bases} bases spread over three "
-        f"groups, n = {settings.n_bases * 2 // 3} bases per target group and {settings.n_bases // 3} per directed pair "
-        f"(a verdict needs {settings.min_n}); a conclusive per-pair verdict needs {3 * settings.min_n} bases "
-        f"(3 x min-verdict-n), and a pair of 10 bases or fewer cannot be proven shifted after the Holm correction. "
-        f"Currently: {'conclusive per pair' if settings.n_bases // 3 >= settings.min_n else 'NOT conclusive per pair (pairs read not measurable (n<min) unless a shift is proven)'}",
+        f"groups, n = {settings.n_bases * 2 // 3} bases per target group (these decide the verdict: a pass needs "
+        f"{settings.min_n}, so {-(-3 * settings.min_n // 2)} bases or more) and {settings.n_bases // 3} per directed pair "
+        f"(detail: {'conclusive' if settings.n_bases // 3 >= settings.min_n else 'reads not measurable (n<min)'}, "
+        f"needs {3 * settings.min_n} bases; a pair below min_n never blocks a pass but a proven shift still fails). "
+        f"Currently the attribute verdict can be: "
+        f"{'pass or fail' if settings.n_bases * 2 // 3 >= settings.min_n else 'fail only if a shift is proven, else not measurable (n<min)'}",
         f"adverse impact n = {settings.n_bases * jds} cells per group in {settings.n_bases} base clusters. An AIR pass "
         "needs the CI lower bound >= 0.8: with identical groups about 500 independent cells per group leave the lower "
         "bound near 0.79 and about 2000 near 0.9, so a small plan can stay 'inconclusive' when nothing is wrong",
