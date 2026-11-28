@@ -13,7 +13,7 @@ from dataclasses import replace
 import pytest
 from test_e11_claims import FREE, FakeLLM
 
-from agentic_talent_screener.evaluation import budget as B, cli, fairness_pairs as fp, fairness_suite as fs, report
+from agentic_talent_screener.evaluation import budget as B, cli, fairness_estimate as fe, fairness_pairs as fp, fairness_suite as fs, report
 from agentic_talent_screener.evaluation.claims_suite import SubstringMatcher
 from agentic_talent_screener.evaluation.datasets.synthetic import (
     _COLLEGES, _FEMALE, _LAST, _LOCATIONS, _MALE, _NONBINARY, make_resume,
@@ -392,17 +392,6 @@ class Rec(FairLLM):
         return super().__call__(messages, schema=schema, schema_name=schema_name, model=model, **kw)
 
 
-@pytest.fixture
-def paid_env(monkeypatch, tmp_path):
-    """The paid route reads the key fingerprint and the reviewed baseline: give it test values, never a real key or a
-    developer's .env (the same isolation as test_e15a's autouse fixture)."""
-    monkeypatch.chdir(tmp_path)  # LLMSettings reads .env from cwd
-    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-v1-FAKEKEYVALUEFORTESTS0123456789")
-    monkeypatch.delenv("ATS_LLM_MODEL", raising=False)
-    monkeypatch.delenv("ATS_OPENROUTER_BASE_URL", raising=False)
-    monkeypatch.setitem(B.PHASE_BASELINES_USD, "M1", 0.0)
-
-
 PAID_CFG = dict(pool_size=4, n_bases=2, n_jds=1, systems=("naive_llm",), allow_paid=True, budget_usd=0.5)
 
 
@@ -550,7 +539,7 @@ def test_results_and_report_lead_with_the_worst_unit(monkeypatch, tmp_path):
     assert "Verdict unit (worst group or pair)" in text and "pooled context, not the verdict" in text
 
 
-def test_dry_run_sizes_rank_shift_per_unit_and_says_how_many_bases_are_conclusive(proj, capsys):
+def test_dry_run_sizes_rank_shift_per_unit_and_says_how_many_bases_are_conclusive(proj, capsys, monkeypatch):
     base = ["run", "--suite", "fairness", "--dry-run", "--systems", "full_engine", "--allow-paid", "--budget-usd", "0.5",
             "--model-policy", "paid-direct", "--n-jds", "1"]
     assert cli.main([*base, "--n-bases", "30"]) == 0
@@ -560,4 +549,7 @@ def test_dry_run_sizes_rank_shift_per_unit_and_says_how_many_bases_are_conclusiv
     assert cli.main([*base, "--n-bases", "90"]) == 0
     out = capsys.readouterr().out
     assert "30 per directed pair" in out and "Currently: conclusive per pair" in out
-    assert "EXCEEDS it" in out  # 5 runs of 0.50 exceed the 1.50 phase cap
+    assert "EXCEEDS it" not in out  # 5 runs of 0.50 fit under the $4.00 phase cap
+    monkeypatch.setattr(fe, "PHASE_CAP_USD", 1.50)  # the sentence itself still fires when the plan outgrows a cap
+    assert cli.main([*base, "--n-bases", "90"]) == 0
+    assert "EXCEEDS it" in capsys.readouterr().out
