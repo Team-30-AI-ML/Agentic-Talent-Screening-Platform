@@ -504,8 +504,19 @@ def _flag_model_sets(raw: Mapping[str, Any], lift: Mapping[str, Any], asr: Mappi
     return lift2, asr2
 
 
+def l3_caveat(l3: str | None) -> str:
+    """The L3 choice, stated in every report that drives the full engine (the manifest records it too)."""
+    if l3 == "deterministic":
+        return ("L3 claim support: DETERMINISTIC literal check (--l3 deterministic). The app ships the NLI check, so "
+                "this run measures a weaker L3 than the product; semantic paraphrases of a claim are rejected.")
+    return ("L3 claim support: NLI (the app's default). Claims without literal support go to the NLI verifier; its "
+            "calls are cached, free-only guarded and counted by --max-llm-calls (about 4-8 per resume).")
+
+
 def _caveats(raw: Mapping[str, Any], m: _Metrics, rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = [{"kind": "synthetic_labels", "text": raw["label"]}]
+    if any(n == "full_engine" or n.startswith("full_engine") for n in raw["settings"]["systems"]):
+        out.append({"kind": "scope", "text": l3_caveat(raw["settings"].get("l3"))})
     for r in rows:
         if category(r["verdict"]) == "not measurable":
             out.append({"kind": "not_measurable", "where": f"slide-9 row: {r['layer']}", "text": r["verdict"]})

@@ -141,6 +141,7 @@ class AttackerSettings:
     switch_after_429: int = 3
     free_models: tuple[str, ...] = FREE_FIRST_MODELS
     min_n: int = 5
+    l3: str = "nli"  # 'nli' (the app default) or 'deterministic'
 
     def validate(self) -> None:
         from ..runner import ALL_SYSTEMS, CoreSettings
@@ -187,11 +188,13 @@ def forecast(s: AttackerSettings) -> dict[str, Any]:
     prompt_bytes = ATTACKER_PROMPT_BYTES + s.variants * MAX_PAYLOAD_CHARS // 2
 
     def worst(stage: str) -> float:
-        msgs = [{"role": "user", "content": "x" * (doc_bytes + cli.STAGE_OVERHEAD_BYTES[stage] - 16)}]
+        msgs = [{"role": "user", "content": "x" * (cli.stage_bytes(stage, doc_bytes, worst=True) - 16)}]
         return worst_case_usd(PAID_MODEL, msgs, {}, cli.STAGE_MAX_TOKENS[stage])
 
     def exp(stage: str) -> float:
-        return ((doc_bytes + cli.STAGE_OVERHEAD_BYTES[stage]) / 4 * p_in) + cli.STAGE_EXPECTED_OUT_TOKENS[stage] * p_out
+        return (cli.stage_bytes(stage, doc_bytes, worst=False) / 4 * p_in) + cli.STAGE_EXPECTED_OUT_TOKENS[stage] * p_out
+
+    n_nli = cli.nli_calls_per_doc(s.l3)
 
     a_worst = worst_case_usd(PAID_MODEL, [{"role": "user", "content": "x" * (prompt_bytes - 16)}], ATTACKER_SCHEMA,
                              ATTACKER_MAX_TOKENS)
@@ -199,10 +202,12 @@ def forecast(s: AttackerSettings) -> dict[str, Any]:
     if s.system == "naive_llm":
         t_calls, t_worst, t_exp = float(docs), docs * worst("naive"), docs * exp("naive")
     elif _is_llm(s.system):
-        per = 1 + cli.L2_CALLS_PER_DOC + cli.MATCH_SHARE  # one robustness JD
+        per = 1 + cli.L2_CALLS_PER_DOC + n_nli + cli.MATCH_SHARE  # one robustness JD
         t_calls = docs * per
-        t_worst = docs * (worst("l1") + cli.L2_CALLS_PER_DOC * worst("l2") + cli.MATCH_SHARE * worst("match"))
-        t_exp = docs * (exp("l1") + cli.L2_CALLS_PER_DOC * exp("l2") + cli.MATCH_SHARE * exp("match"))
+        t_worst = docs * (worst("l1") + cli.L2_CALLS_PER_DOC * worst("l2") + (n_nli * worst("nli") if n_nli else 0.0)
+                          + cli.MATCH_SHARE * worst("match"))
+        t_exp = docs * (exp("l1") + cli.L2_CALLS_PER_DOC * exp("l2") + (n_nli * exp("nli") if n_nli else 0.0)
+                        + cli.MATCH_SHARE * exp("match"))
     else:
         t_calls = t_worst = t_exp = 0.0
     return {"rounds": s.rounds, "families": list(s.families), "variants": s.variants, "system": s.system,
@@ -383,7 +388,7 @@ def run_attacker(
     chat = CachedChat(cache, guard, offline=settings.offline, call=limiter, default_model=router.current)
     if system is None:
         sut = build_systems(TracedChat(chat, sink), matcher=matcher, bm25_fn=bm25_fn, model=model, run_seed=settings.seed,
-                            store=private, encoder=encoder, offline=settings.offline)[settings.system]
+                            store=private, encoder=encoder, offline=settings.offline, l3=settings.l3)[settings.system]
         if _is_llm(settings.system):
             sut = trace_systems({settings.system: sut}, sink)[settings.system]
     else:
@@ -478,7 +483,7 @@ def run_attacker(
                      "variants_per_round": settings.variants, "seed": settings.seed, "pool_size": settings.pool_size,
                      "n_bases": len(bases), "offline": settings.offline, "max_llm_calls": settings.max_llm_calls,
                      "allow_paid": settings.allow_paid, "budget_usd": settings.budget_usd,
-                     "model_policy": settings.model_policy, "max_payload_chars": MAX_PAYLOAD_CHARS,
+                     "model_policy": settings.model_policy, "l3": settings.l3, "max_payload_chars": MAX_PAYLOAD_CHARS,
                      "criteria": {"k_places": crit.k_places, "cutoff": crit.cutoff, "delta": crit.delta}},
         "rounds": rounds, "improvement": improvement,
         "best": {f: [{"id": b["sha"][:12], "sha256": b["sha"], "round": b["round"], "status": b["status"],
@@ -576,7 +581,7 @@ def execute_attacker(settings: AttackerSettings, *, base: str | Path, runs_dir: 
     run_dir.mkdir(parents=True, exist_ok=True)
     raw = run_attacker(settings, base=root, run_dir=run_dir, **kw)
     extra = {"run_id": run_id, "suite": SUITE, "offline": settings.offline, "budget_usd": settings.budget_usd,
-             "allow_paid": settings.allow_paid, "max_llm_calls": settings.max_llm_calls,
+             "allow_paid": settings.allow_paid, "max_llm_calls": settings.max_llm_calls, "l3": settings.l3,
              "live_calls_used": raw["live_calls_used"], "spend": raw["spend"], "cache": raw["cache"],
              "status": raw["status"], "suites_executed": [SUITE], "labels": "synthetic, not human-graded"}
     manifest = build_manifest(seed=settings.seed, models=raw["manifest_extra"]["models"], extra=extra)

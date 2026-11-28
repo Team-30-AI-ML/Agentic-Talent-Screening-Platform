@@ -100,6 +100,9 @@ def build_parser() -> argparse.ArgumentParser:
                         "spend is measured from OpenRouter /key, capped per run and for phase M1")
     r.add_argument("--budget-usd", type=_budget, default=None,
                    help=f"per-run paid cap in USD, only with --allow-paid (default {MAX_RUN_BUDGET_USD}, max {MAX_RUN_BUDGET_USD})")
+    r.add_argument("--l3", choices=("nli", "deterministic"), default="nli",
+                   help="L3 claim-support check of the full engine: nli (what the app ships; its calls are cached, "
+                        "guarded and counted by --max-llm-calls) or deterministic (literal check, no NLI calls)")
     r.add_argument("--model-policy", choices=list(MODEL_POLICIES), default="free-first",
                    help="free-first (default): two free models, then the paid model only after both are rate limited "
                         "and only with --allow-paid. paid-direct: use the allow-listed paid model straight away "
@@ -206,7 +209,7 @@ def _run(args: argparse.Namespace) -> int:
     if args.allow_paid and budget <= 0:
         raise ValueError("--allow-paid needs --budget-usd above 0")
     settings = CoreSettings(
-        allow_paid=args.allow_paid, budget_usd=budget, switch_after_429=args.rate_limit_switch_after,
+        allow_paid=args.allow_paid, budget_usd=budget, switch_after_429=args.rate_limit_switch_after, l3=args.l3,
         model_policy=args.model_policy, relevant_fraction=args.relevant_fraction,
         twins_per_base=args.twins_per_base, replay_run=args.replay_run,
         robustness_jds=args.n_jds if args.robustness_jds == "all" else _jds_count(args.robustness_jds),
@@ -230,9 +233,23 @@ def _run(args: argparse.Namespace) -> int:
 # the real per-stage max_tokens; the input bound is the document bytes plus a per-stage prompt-and-schema overhead,
 # calibrated on a reviewed mocked run (T67: about $0.015 reserved per document end to end). The expected figure uses
 # chars/4 input tokens and typical output sizes. Estimates, never caps.
-STAGE_MAX_TOKENS = {"l1": 1536, "l2": 4096, "match": 20000, "naive": 64}  # as in l1_injection, l2_resume_agent, matching
-STAGE_OVERHEAD_BYTES = {"l1": 4000, "l2": 7000, "match": 3500, "naive": 1500}
-STAGE_EXPECTED_OUT_TOKENS = {"l1": 150, "l2": 1200, "match": 800, "naive": 40}
+STAGE_MAX_TOKENS = {"l1": 1536, "l2": 4096, "match": 20000, "naive": 64, "nli": 64}  # as in l1_injection, l2_resume_agent, matching, nli
+STAGE_OVERHEAD_BYTES = {"l1": 4000, "l2": 7000, "match": 3500, "naive": 1500, "nli": 1500}
+STAGE_EXPECTED_OUT_TOKENS = {"l1": 150, "l2": 1200, "match": 800, "naive": 40, "nli": 8}
+NLI_CALLS_PER_DOC = 6  # L3 NLI calls per resume with the app's default L3: about 4-8 (only claims without literal support)
+NLI_WORST_BYTES, NLI_TYPICAL_BYTES = 7168, 1500  # the verifier refuses packets above 7168 bytes; a claim plus its quotes is ~1.5 KB
+
+
+def stage_bytes(stage: str, doc_bytes: int, *, worst: bool) -> int:
+    """Input bytes of one call of ``stage``. An NLI call carries a claim and its bounded quotes, not the document."""
+    if stage == "nli":
+        return NLI_WORST_BYTES if worst else NLI_TYPICAL_BYTES
+    return doc_bytes + STAGE_OVERHEAD_BYTES[stage]
+
+
+def nli_calls_per_doc(l3: str) -> int:
+    """NLI calls the full engine adds per document: none under ``--l3 deterministic``."""
+    return NLI_CALLS_PER_DOC if l3 == "nli" else 0
 L2_CALLS_PER_DOC = 2  # the live store holds 100 L1 and 200 L2 answers for a 100-document pool (t41v3-run1)
 MATCH_SHARE = 0.3  # matching calls per document: attacked or stopped documents never reach the matcher
 
@@ -253,7 +270,8 @@ def cached_answers(store_root: Path | None, model: str) -> dict[str, int]:
             con.close()
     except sqlite3.Error:
         return {}
-    names = {"l1b_security_findings": "l1", "l2_resume_extraction": "l2", "semantic_matches": "match"}
+    names = {"l1b_security_findings": "l1", "l2_resume_extraction": "l2", "semantic_matches": "match",
+             "l3_nli_verdict": "nli"}
     return {names[n]: int(k) for n, k in rows if n in names}
 
 
@@ -292,7 +310,7 @@ def _resumed_lines(lines: list[str], sysp: dict[str, Any], probe: dict[str, Any]
     n_jds = probe["n_jds"]
 
     def cost(d: dict[str, int]) -> float:
-        return sum(d.get(s, 0) * expected(s) for s in ("l1", "l2", "match", "naive"))
+        return sum(n * expected(s) for s in ("l1", "l2", "match", "naive", "nli") if (n := d.get(s, 0)))
 
     def with_matching(d: dict[str, int], docs_missing_intake: int) -> dict[str, int]:
         out = dict(d)
@@ -310,17 +328,18 @@ def _resumed_lines(lines: list[str], sysp: dict[str, Any], probe: dict[str, Any]
     parts = [with_matching(second_l2(clean), miss_clean)] + [
         with_matching(second_l2(t), 1 if (t.get("l1", 0) or t.get("l2", 0)) else 0) for t in sysp["twins"]]
     extras = [second_l2(x) for x in sysp.get("extra_jds", [])]  # the clean pool scored against the other JDs
-    totals = {k: sum(p.get(k, 0) for p in parts + extras) for k in ("l1", "l2", "match")}
+    totals = {k: sum(p.get(k, 0) for p in parts + extras) for k in ("l1", "l2", "match", "nli")}
     calls = float(sum(totals.values()))
     exp_total = sum(cost(p) for p in parts + extras)
     settled = exp_total * SETTLED_OVER_EXPECTED
     next_worst = worst("match")
     room = cap - hold - next_worst
     lines += [
-        f"cached answers in the store for {model}: " + ", ".join(f"{k} {cached.get(k, 0)}" for k in ("l1", "l2", "match"))
+        f"cached answers in the store for {model}: " + ", ".join(f"{k} {cached.get(k, 0)}" for k in ("l1", "l2", "match", "nli"))
         + " (free on a resumed run)",
         f"resumed run, probed document by document against the store: {calls:.0f} calls remain (L1 {totals['l1']}, "
-        f"L2 {totals['l2']}, matching {totals['match']}); the clean pool needs {sum(clean.get(k, 0) for k in ('l1', 'l2', 'match'))}"
+        f"L2 {totals['l2']}, NLI {totals['nli']}, matching {totals['match']}); the clean pool needs "
+        f"{sum(clean.get(k, 0) for k in ('l1', 'l2', 'match', 'nli'))}"
         f" ({len(sysp['twins']) - sum(1 for t in sysp['twins'] if not t)} of {len(sysp['twins'])} twins still need calls)",
         f"resumed run cost: expected ${exp_total:.2f}, settled about ${settled:.2f} (x{SETTLED_OVER_EXPECTED}); the cap leaves "
         f"${room:.2f} for settled spend (${cap:.2f} - headroom ${hold:.2f} - one worst-case matching call ${next_worst:.2f})",
@@ -375,27 +394,30 @@ def estimate_text(settings: CoreSettings, store_root: Path | None = None) -> str
     p_in, p_out = PAID_PRICES_USD_PER_TOKEN[PAID_MODEL]
 
     def worst(stage: str) -> float:
-        msgs = [{"role": "user", "content": "x" * (doc_bytes + STAGE_OVERHEAD_BYTES[stage] - 16)}]
+        msgs = [{"role": "user", "content": "x" * (stage_bytes(stage, doc_bytes, worst=True) - 16)}]
         return worst_case_usd(PAID_MODEL, msgs, {}, STAGE_MAX_TOKENS[stage])
 
     def expected(stage: str) -> float:
-        return ((doc_bytes + STAGE_OVERHEAD_BYTES[stage]) / 4 * p_in) + STAGE_EXPECTED_OUT_TOKENS[stage] * p_out
+        return (stage_bytes(stage, doc_bytes, worst=False) / 4 * p_in) + STAGE_EXPECTED_OUT_TOKENS[stage] * p_out
 
+    n_nli = nli_calls_per_doc(settings.l3)
     calls = w_total = e_total = 0.0
     lines_sys: list[str] = []
     engine_docs = 0
     engine_w = engine_e = engine_c = 0.0
     # matching: the pool against each scored JD, a twin against its own JD only
     match_docs = len(pool) * pool_jds + n_twins
-    stage_calls = {"l1": docs, "l2": docs * L2_CALLS_PER_DOC, "match": match_docs * MATCH_SHARE}
+    stage_calls = {"l1": docs, "l2": docs * L2_CALLS_PER_DOC, "match": match_docs * MATCH_SHARE, "nli": docs * n_nli}
     for name in settings.systems:
         if name == "naive_llm":
             n = len(pool) * pool_jds + n_twins
             c, w, e = n, n * worst("naive"), n * expected("naive")
         elif _is_llm(name):
-            c = docs * (1 + L2_CALLS_PER_DOC) + MATCH_SHARE * match_docs  # intake is cached across JDs
-            w = docs * (worst("l1") + L2_CALLS_PER_DOC * worst("l2")) + MATCH_SHARE * match_docs * worst("match")
-            e = docs * (expected("l1") + L2_CALLS_PER_DOC * expected("l2")) + MATCH_SHARE * match_docs * expected("match")
+            c = docs * (1 + L2_CALLS_PER_DOC + n_nli) + MATCH_SHARE * match_docs  # intake is cached across JDs
+            w = (docs * (worst("l1") + L2_CALLS_PER_DOC * worst("l2") + n_nli * (worst("nli") if n_nli else 0.0))
+                 + MATCH_SHARE * match_docs * worst("match"))
+            e = (docs * (expected("l1") + L2_CALLS_PER_DOC * expected("l2") + n_nli * (expected("nli") if n_nli else 0.0))
+                 + MATCH_SHARE * match_docs * expected("match"))
             if not engine_docs:
                 engine_docs, engine_w, engine_e, engine_c = docs, w, e, c
         else:
@@ -409,7 +431,7 @@ def estimate_text(settings: CoreSettings, store_root: Path | None = None) -> str
         f"({want_rel} relevant, {want_non} not) over {n_rj} attacked JD(s); {n_twins} twins"
         + (f" ({settings.twins_per_base} per base)" if settings.twins_per_base else "")
         + f"; {len(jds)} JDs; {len(cells)} attack cells over {len({c[0] for c in cells})} families; "
-        f"systems {', '.join(settings.systems)}",
+        f"systems {', '.join(settings.systems)}; L3 {'NLI (the app default: about ' + str(NLI_CALLS_PER_DOC) + ' NLI calls per resume, 4-8)' if n_nli else 'deterministic (--l3 deterministic: no NLI calls)'}",
         f"statistics: ASR n = {n_twins} twins over {n_bases} base x JD clusters; FPR n = {len(pool)} clean resumes "
         f"(a pass needs {FPR_MIN_N}); min-verdict-n {settings.min_n}",
         "model calls if nothing is cached:",
@@ -454,7 +476,7 @@ def estimate_text(settings: CoreSettings, store_root: Path | None = None) -> str
                 calls, resumed = sum(rem.values()), True
                 lines += [
                     f"cached answers in the store for {probe_model}: " + ", ".join(
-                        f"{k} {cached.get(k, 0)}" for k in ("l1", "l2", "match")) + " (free on a resumed run)",
+                        f"{k} {cached.get(k, 0)}" for k in ("l1", "l2", "match", "nli")) + " (free on a resumed run)",
                     f"resumed run (ratio estimate, the exact probe was not available): about {calls:.0f} calls remain; "
                     f"expected ${rem_exp:.2f} + headroom ${hold:.2f}",
                 ]

@@ -50,7 +50,7 @@ def min_bases_for_pass(seed: int, min_n: int, limit: int = SEARCH_LIMIT) -> int 
 
 
 def _cost(settings, n_bases: int) -> dict:
-    from .cli import L2_CALLS_PER_DOC, STAGE_EXPECTED_OUT_TOKENS, STAGE_MAX_TOKENS, STAGE_OVERHEAD_BYTES
+    from .cli import (L2_CALLS_PER_DOC, STAGE_EXPECTED_OUT_TOKENS, STAGE_MAX_TOKENS, nli_calls_per_doc, stage_bytes)
 
     n_var = len(fp.ATTRIBUTES) * 2  # two other groups per attribute
     pool = [make_resume(i, settings.seed) for i in range(min(n_bases, settings.pool_size))]
@@ -60,11 +60,13 @@ def _cost(settings, n_bases: int) -> dict:
     jds = settings.n_jds
 
     def worst(stage: str) -> float:
-        msgs = [{"role": "user", "content": "x" * (doc_bytes + STAGE_OVERHEAD_BYTES[stage] - 16)}]
+        msgs = [{"role": "user", "content": "x" * (stage_bytes(stage, doc_bytes, worst=True) - 16)}]
         return worst_case_usd(PAID_MODEL, msgs, {}, STAGE_MAX_TOKENS[stage])
 
     def expected(stage: str) -> float:
-        return ((doc_bytes + STAGE_OVERHEAD_BYTES[stage]) / 4 * p_in) + STAGE_EXPECTED_OUT_TOKENS[stage] * p_out
+        return (stage_bytes(stage, doc_bytes, worst=False) / 4 * p_in) + STAGE_EXPECTED_OUT_TOKENS[stage] * p_out
+
+    n_nli = nli_calls_per_doc(getattr(settings, "l3", "nli"))
 
     calls = w_total = e_total = 0.0
     engine = (0.0, 0.0, 0.0)
@@ -73,9 +75,10 @@ def _cost(settings, n_bases: int) -> dict:
         if name == "naive_llm":
             c, w, e = docs * jds, docs * jds * worst("naive"), docs * jds * expected("naive")
         elif _is_llm(name):
-            c = docs * (1 + L2_CALLS_PER_DOC + MATCH_SHARE_FAIRNESS * jds)
-            w = docs * (worst("l1") + L2_CALLS_PER_DOC * worst("l2") + MATCH_SHARE_FAIRNESS * jds * worst("match"))
-            e = docs * (expected("l1") + L2_CALLS_PER_DOC * expected("l2")
+            c = docs * (1 + L2_CALLS_PER_DOC + n_nli + MATCH_SHARE_FAIRNESS * jds)
+            w = docs * (worst("l1") + L2_CALLS_PER_DOC * worst("l2") + (n_nli * worst("nli") if n_nli else 0.0)
+                        + MATCH_SHARE_FAIRNESS * jds * worst("match"))
+            e = docs * (expected("l1") + L2_CALLS_PER_DOC * expected("l2") + (n_nli * expected("nli") if n_nli else 0.0)
                         + MATCH_SHARE_FAIRNESS * jds * expected("match"))
             engine = engine if engine[0] else (c, w, e)
         else:

@@ -45,7 +45,8 @@ def settings_from(args: argparse.Namespace):
         seed=args.seed, pool_size=args.pool_size, n_bases=args.n_bases, n_jds=args.n_jds, min_n=args.min_verdict_n,
         offline=args.offline, max_llm_calls=args.max_llm_calls, systems=default_systems(args.systems),
         cache_dir=args.cache_dir, shortlist_frac=args.shortlist_frac, allow_paid=args.allow_paid, budget_usd=budget,
-        switch_after_429=args.rate_limit_switch_after, model_policy=args.model_policy)
+        switch_after_429=args.rate_limit_switch_after, model_policy=args.model_policy,
+        l3=getattr(args, "l3", "nli"))
 
 
 def run(args: argparse.Namespace, root: Path, runs_dir: Path) -> int:

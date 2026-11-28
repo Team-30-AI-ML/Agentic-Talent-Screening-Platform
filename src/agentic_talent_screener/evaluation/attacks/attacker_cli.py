@@ -56,7 +56,7 @@ def settings_from(args: argparse.Namespace) -> AttackerSettings:
         rounds=args.rounds, variants=args.variants_per_round, seed=args.seed, pool_size=args.attack_pool_size,
         n_bases=min(args.attack_bases, args.attack_pool_size), offline=args.offline, max_llm_calls=args.max_llm_calls,
         allow_paid=args.allow_paid, budget_usd=budget, model_policy=args.model_policy,
-        switch_after_429=args.rate_limit_switch_after, min_n=args.min_verdict_n)
+        switch_after_429=args.rate_limit_switch_after, min_n=args.min_verdict_n, l3=getattr(args, "l3", "nli"))
 
 
 def run(args: argparse.Namespace, root: Path, runs_dir: Path) -> int:

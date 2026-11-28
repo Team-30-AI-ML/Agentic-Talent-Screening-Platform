@@ -226,6 +226,8 @@ class RetryLLM(FakeLLM):
         self.mode, self.l2_calls = mode, 0
 
     def __call__(self, messages, *, schema, schema_name, model=None, **kw):
+        if schema_name == "l3_nli_verdict":  # the unsupported claim has no literal support: the NLI refuses it too
+            return {"verdict": "insufficient_evidence"}
         if schema_name != "l2_resume_extraction":
             return super().__call__(messages, schema=schema, schema_name=schema_name, model=model, **kw)
         self.l2_calls += 1
@@ -244,16 +246,17 @@ def _run(tmp_path, mode):
     return pipe.score(_cands(tmp_path, r=GOOD), JD)
 
 
-def test_end_to_end_retry_discard_is_visible_on_the_manual_review_record(tmp_path):
+# origin/main's intake merges the retry's profile into the first pass (``merge_verified_profiles``): a retry that
+# returns nothing usable can no longer wipe facts L3 already verified, so the candidate is scored, not sent to manual
+# review. The record still shows both attempts and both rejections, and ``retry_discarded_facts`` is False.
+def test_end_to_end_retry_keeps_the_first_pass_fact_and_the_record_shows_both_attempts(tmp_path):
     out = _run(tmp_path, "retry")
-    assert out.unranked["r"] == "intake:manual_review@L3_EVIDENCE_VERIFIER"
+    assert "r" in out.scores and "r" not in out.unranked  # scored on the preserved first-pass fact
     rec = out.records["r"]
-    assert rec.stop_reason == "L3_NO_VERIFIED_FACTS"
-    assert dict(rec.l3_rejections) == {"CLAIM_NOT_ENTAILED": 1}
-    assert [a.facts for a in rec.l3_attempts] == [1, 0] and rec.retry_discarded_facts is True
+    assert rec.status == "ready_to_score" and rec.stop_reason == ""
+    assert dict(rec.l3_rejections) == {"CLAIM_NOT_ENTAILED": 2}  # the bad claim, once per attempt
+    assert [a.facts for a in rec.l3_attempts] == [1, 0] and rec.retry_discarded_facts is False
     assert dict(rec.l3_attempts[0].codes) == {"CLAIM_NOT_ENTAILED": 1}
-    row = _flag_fields(rec)
-    assert row["l3_rejections"] == {"CLAIM_NOT_ENTAILED": 1} and row["n_findings"] == 1
     assert "Haskell" not in repr(rec) and "Python" not in repr(rec)
 
 

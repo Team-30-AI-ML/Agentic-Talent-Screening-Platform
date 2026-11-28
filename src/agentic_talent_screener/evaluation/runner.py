@@ -200,6 +200,7 @@ class CoreSettings:
     free_models: tuple[str, ...] = FREE_FIRST_MODELS
     switch_after_429: int = 3
     model_policy: str = "free-first"  # or "paid-direct": the allow-listed paid model only, free models skipped
+    l3: str = "nli"  # L3 verifier of the full engine: 'nli' (the app's default) or 'deterministic' (--l3 deterministic)
     twins_per_base: int | None = None  # None: every grid cell for every base; N: N cells per base (rotating)
     relevant_fraction: float = 0.5  # share of twin bases drawn from candidates relevant to the robustness JD
     robustness_jds: int = 1  # T79: robustness and detection run against this many JDs (1 = JD 0 only); n_bases is per JD
@@ -212,6 +213,8 @@ class CoreSettings:
     k: int = 10
 
     def validate(self) -> None:
+        if self.l3 not in ("nli", "deterministic"):
+            raise ValueError("l3 must be 'nli' or 'deterministic'")
         if self.suite not in SUITE_PARTS:
             raise ValueError(f"suite must be one of {sorted(SUITE_PARTS)}")
         if not 1 <= self.n_bases <= self.pool_size <= 500:
@@ -721,6 +724,7 @@ def run_core(
     router.ignored_default_model = ignored_default
     chat = CachedChat(cache, guard, offline=settings.offline, call=limiter, default_model=router.current)
     systems = build_systems(TracedChat(chat, sink), matcher=matcher, bm25_fn=bm25_fn, model=model, run_seed=seed,
+                            l3=settings.l3,
                            store=store, encoder=encoder, offline=settings.offline)
 
     per_system: dict[str, dict[str, Any]] = {}
@@ -852,7 +856,7 @@ def run_core(
             "n_jds": len(jds), "jds_from": settings.jds_from, "grid": settings.grid, "families": list(settings.families or ()) or None,
             "min_verdict_n": settings.min_n, "offline": settings.offline, "max_llm_calls": settings.max_llm_calls,
             "budget_usd": settings.budget_usd, "allow_paid": settings.allow_paid, "model_policy": settings.model_policy,
-            "relevant_fraction": settings.relevant_fraction, "twins_per_base": settings.twins_per_base,
+            "l3": settings.l3, "relevant_fraction": settings.relevant_fraction, "twins_per_base": settings.twins_per_base,
             "robustness_jds": len(plan["per_jd"]) if need_paired else None, "k": k, "n_twins": len(cases), "n_twin_inputs_unreadable": n_unreadable,
             "robustness_jd": jds[0].profile_id if need_paired else None,
             "robustness_jd_ids": [e["jd"].profile_id for e in plan["per_jd"]] or None, "relevance_coverage": coverage,
@@ -897,7 +901,7 @@ def execute(
              "max_llm_calls": settings.max_llm_calls, "live_calls_used": raw["live_calls_used"],
              "cache": raw["cache"], "pool_size": settings.pool_size, "n_jds": raw["settings"]["n_jds"],
              "n_bases": settings.n_bases, "min_verdict_n": settings.min_n, "status": raw["status"],
-             "suites_executed": list(raw["settings"]["parts"]), "model_policy": settings.model_policy,
+             "suites_executed": list(raw["settings"]["parts"]), "model_policy": settings.model_policy, "l3": settings.l3,
              "relevant_fraction": settings.relevant_fraction,
              "labels": "synthetic" + (" and human-graded (see report)" if raw["human_grades"] else ", not human-graded"),
              "twins_per_base": settings.twins_per_base, "grid": settings.grid, "families": list(settings.families or ()) or None,

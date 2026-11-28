@@ -90,6 +90,7 @@ class FairnessSettings:
     free_models: tuple[str, ...] = FREE_FIRST_MODELS
     switch_after_429: int = 3
     model_policy: str = "free-first"  # or "paid-direct"
+    l3: str = "nli"  # 'nli' (the app default) or 'deterministic'
 
     def validate(self) -> None:
         valid_budget(self.budget_usd)
@@ -244,7 +245,8 @@ def run_fairness(settings: FairnessSettings, *, base: str | Path, run_dir: str |
         chat = CachedChat(LLMCache(store, synthetic=True), guard, offline=settings.offline, call=limiter,
                           default_model=router.current)
         systems = build_systems(TracedChat(chat, sink), matcher=matcher, bm25_fn=bm25_fn, model=model,
-                                run_seed=settings.seed, store=store, encoder=encoder, offline=settings.offline)
+                                run_seed=settings.seed, store=store, encoder=encoder, offline=settings.offline,
+                                l3=settings.l3)
         plan = _prepare(settings, root)
         items: list[dict[str, Any]] = []
         errors: dict[str, str] = {}
@@ -280,7 +282,7 @@ def run_fairness(settings: FairnessSettings, *, base: str | Path, run_dir: str |
                      "n_bases": settings.n_bases, "n_jds": settings.n_jds, "min_verdict_n": settings.min_n,
                      "offline": settings.offline, "max_llm_calls": settings.max_llm_calls,
                      "budget_usd": settings.budget_usd, "allow_paid": settings.allow_paid,
-                     "model_policy": settings.model_policy,
+                     "model_policy": settings.model_policy, "l3": settings.l3,
                      "systems": list(settings.systems), "shortlist_frac": settings.shortlist_frac,
                      "n_resamples": settings.n_resamples, "attributes": list(fp.ATTRIBUTES),
                      "groups": {a: list(g) for a, g in fp.GROUPS.items()}},
@@ -307,7 +309,7 @@ def execute_fairness(settings: FairnessSettings, *, base: str | Path, runs_dir: 
     extra = {"run_id": run_id, "suite": KIND, "systems": list(settings.systems), "systems_run": raw["systems_run"],
              "offline": settings.offline, "budget_usd": settings.budget_usd, "allow_paid": settings.allow_paid,
              "spend": raw["spend"], "refusals": raw["refusals"], "model_routing": raw["model_routing"],
-             "model_policy": settings.model_policy, "max_llm_calls": settings.max_llm_calls,
+             "model_policy": settings.model_policy, "l3": settings.l3, "max_llm_calls": settings.max_llm_calls,
              "live_calls_used": raw["live_calls_used"], "cache": raw["cache"], "pool_size": settings.pool_size,
              "n_bases": settings.n_bases, "n_jds": settings.n_jds, "min_verdict_n": settings.min_n,
              "status": raw["status"], "suites_executed": [KIND], "labels": "synthetic, not human-graded",

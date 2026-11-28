@@ -293,12 +293,65 @@ def build_flag_record(
     elif result.status in ("manual_review", "l2_extracted"):
         status, layer = "review_required", _STAGE_LAYER.get(result.stopped_at, result.stopped_at)
     elif result.requires_human_review:
-        status, layer = "review_required", "L1"  # scored on the safe remainder; L1 asked for a human
+        # scored on the safe remainder: L1 asked for a human, or L3's NLI fell back to literal support
+        status, layer = "review_required", ("L3" if getattr(result.profile, "l3_fallback_used", False) else "L1")
     else:
         status, layer = "ready_to_score", ""
     locations = tuple(dict.fromkeys(loc for f in findings for loc in f.locations))
     return FlagRecord(status, risk, result.stopped_at, layer, tuple(findings), locations,
                       stop_reason, tuple(sorted(rejections.items())), attempts)
+
+
+L3_MODES = ("nli", "deterministic")
+DEFAULT_L3 = "nli"  # what the app ships (the intake's L3 NLI check is on); 'deterministic' is the opt-out flag
+
+
+def intake_l3_kwargs(l3: str, chat: Callable[..., dict[str, Any]], model: str | None) -> dict[str, Any]:
+    """``normalize_resume`` keyword arguments for an L3 mode. The intake's own default verifier calls ``llm.chat_json``
+    directly, which the eval's module-global swaps do not cover (uncached, uncounted, unguarded), so the eval always names
+    the verifier: ``deterministic`` the intake's literal check, ``nli`` a ``CachedNliVerifier`` that goes through
+    ``chat`` (cache, free-only guard, live-call cap)."""
+    if l3 not in L3_MODES:
+        raise ValueError(f"unknown l3 mode {l3!r}; expected one of {L3_MODES}")
+    return {"l3_verifier": "deterministic", "support_verifier": CachedNliVerifier(chat, model) if l3 == "nli" else None}
+
+
+class CachedNliVerifier:
+    """The intake's L3 NLI ``SupportVerifier``, driven through ``CachedChat`` instead of the module-global ``chat_json``.
+
+    The intake's own ``OpenRouterVerifier`` imports ``llm.chat_json`` at call time, which the eval's module-global swaps
+    (``_routed_through``) cannot reach: left as the pipeline's default it would send uncached, uncounted, unguarded
+    requests. This verifier mirrors it (same prompt, schema, size bound and verdict parsing, from ``resume_intake.nli``)
+    but every call goes through the eval's chat: cache, free-only guard, live-call cap. Guard refusals and cache misses
+    propagate unchanged (never ``NliUnavailable``, which would silently fall back to literal support): the run treats
+    them as infrastructure."""
+
+    def __init__(self, chat: Callable[..., dict[str, Any]], model: str | None = None) -> None:
+        self._chat, self.model = chat, model or "eval-cached-nli"
+        self._memo: dict[tuple[str, str], str] = {}
+
+    def verify(self, claim: str, evidence: str) -> str:
+        from agentic_talent_screener.resume_intake import nli
+
+        request = nli.messages(claim, evidence)
+        if sum(len(m["content"].encode("utf-8")) for m in request) > 7168:
+            raise nli.NliUnavailable("L3_NLI_INPUT_TOO_LONG: evidence exceeds the supported context budget.")
+        key = (claim, evidence)
+        if key not in self._memo:
+            try:
+                reply = self._chat(request, schema=nli.VERDICT_SCHEMA, schema_name="l3_nli_verdict",
+                                   model=self._model_arg(), max_tokens=64, timeout=120, strict=True, reasoning=False)
+                self._memo[key] = nli.parse_verdict(reply)
+            except (BudgetExceeded, CacheMiss):
+                raise  # infrastructure: surfaced by ``_Surfacing`` and re-raised by the run
+            except ConnectionError:
+                raise nli.NliUnavailable("L3_NLI_UNAVAILABLE: OpenRouter NLI model unreachable.") from None
+            except (RuntimeError, ValueError):
+                raise nli.NliUnavailable("L3_NLI_INVALID_RESPONSE: expected exactly one valid verdict.") from None
+        return self._memo[key]
+
+    def _model_arg(self) -> str | None:
+        return None if self.model == "eval-cached-nli" else self.model
 
 
 UNFINISHED = "unfinished: "  # prefix of the ``unranked`` reason of a document the run stopped before finishing
@@ -760,9 +813,13 @@ class FullPipeline:
         config: ScoringConfig = DEFAULT_CONFIG,
         run_seed: int = 0,
         flag_policy: FlagPolicy = FlagPolicy(),
+        l3: str = DEFAULT_L3,
     ) -> None:
         if ablation not in (None, *ABLATIONS):
             raise ValueError(f"unknown ablation {ablation!r}; expected one of {ABLATIONS}")
+        if l3 not in L3_MODES:
+            raise ValueError(f"unknown l3 mode {l3!r}; expected one of {L3_MODES}")
+        self.l3 = l3  # 'nli' (the app's default: cached, guarded NLI calls) or 'deterministic' (literal check only)
         self._chat, self._matcher, self._model = _require_cached_chat(chat), matcher, model
         self.ablation, self.run_seed, self.flag_policy = ablation, run_seed, flag_policy
         self._config = scoring_config_for(ablation, config)
@@ -780,7 +837,10 @@ class FullPipeline:
                 try:
                     if c.path is None:
                         raise ValueError("full pipeline needs a resume file path")
-                    result = pipeline.normalize_resume(c.path, self._model, show_progress=False)
+                    # The intake now defaults to an OpenRouter NLI verifier that bypasses the eval's chat: always say
+                    # which L3 this run uses ('deterministic' = the intake's literal verifier, no network).
+                    result = pipeline.normalize_resume(
+                        c.path, self._model, show_progress=False, **intake_l3_kwargs(self.l3, surfacing, self._model))
                     surfacing.check()
                     out.records[c.candidate_id] = build_flag_record(result, sink.get("report"), sink.get("l3"))
                     if result.status not in ("normalized", "normalized_with_flag"):
@@ -789,7 +849,8 @@ class FullPipeline:
                     if result.profile is None or result.security_assessment is None:
                         raise RuntimeError("intake returned no verified profile")
                     handoff = to_ranking_profile(
-                        result.profile, result.security_assessment, forensic_report=sink.get("report")
+                        result.profile, result.security_assessment, forensic_report=sink.get("report"),
+                        requires_human_review=result.requires_human_review,
                     )
                 except InfrastructureError as exc:
                     if not is_cap_stop(exc):
@@ -850,6 +911,7 @@ def build_systems(
     store: Any = None,
     encoder: Any = None,
     offline: bool = False,
+    l3: str = DEFAULT_L3,
 ) -> dict[str, SystemUnderTest]:
     """All SUTs by name, for ``--systems``. LLM-backed ones share the one CachedChat. ``embedding`` needs the
     eval ``store`` (its vector cache); without one it is left out."""
@@ -858,8 +920,8 @@ def build_systems(
         KeywordATS(), TfidfCosine(), BM25(bm25_fn),
         *([EmbeddingBaseline(store, encoder, offline=offline)] if store is not None else []),
         NaiveLLMScreener(chat, model),
-        FullPipeline(chat, matcher=matcher, model=model, run_seed=run_seed),
-        *(FullPipeline(chat, ablation=a, matcher=matcher, model=model, run_seed=run_seed) for a in ABLATIONS),
+        FullPipeline(chat, matcher=matcher, model=model, run_seed=run_seed, l3=l3),
+        *(FullPipeline(chat, ablation=a, matcher=matcher, model=model, run_seed=run_seed, l3=l3) for a in ABLATIONS),
     ]
     return {s.name: s for s in systems}
 

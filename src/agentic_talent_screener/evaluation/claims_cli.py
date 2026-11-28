@@ -57,7 +57,8 @@ def run(args: argparse.Namespace, root: Path, runs_dir: Path) -> int:
     cs = ClaimsSettings(
         seed=args.seed, pool_size=args.pool_size, n_bases=args.n_bases, n_jds=args.n_jds, grid=args.grid,
         min_n=args.min_verdict_n, offline=args.offline, max_llm_calls=args.max_llm_calls,
-        cache_dir=args.cache_dir, judge=args.judge, judge_n=args.judge_n, audit_n=args.audit_n)
+        cache_dir=args.cache_dir, judge=args.judge, judge_n=args.judge_n, audit_n=args.audit_n,
+        l3=getattr(args, "l3", "nli"))
     run_dir = execute_claims(cs, base=root, runs_dir=runs_dir, run_id=args.run_id)
     print(f"run directory: {run_dir}")
     print(f"report: {run_dir / 'report.md'}")

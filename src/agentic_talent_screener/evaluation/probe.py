@@ -22,10 +22,12 @@ from .metrics.robustness import run_paired
 from .store import EvalStore, store_path
 
 STAGES = {"l1b_security_findings": "l1", "l2_resume_extraction": "l2", "semantic_matches": "match",
+          "l3_nli_verdict": "nli",
           "naive_screener_score": "naive"}
 STUBS: dict[str, dict[str, Any]] = {
     "l1b_security_findings": {"findings": []},
     "semantic_matches": {"matches": []},
+    "l3_nli_verdict": {"verdict": "insufficient_evidence"},
     "naive_screener_score": {"score": 5.0},
     "l2_resume_extraction": {"identity_envelope": {}, "proposed_claims": [],
                              "extraction_quality": {"confidence": 0.5, "missing_fields": [],
@@ -96,7 +98,8 @@ def probe_remaining(settings: Any, store_root: str | Path, model: str, *, matche
                     if not _is_llm(name):
                         continue
                     inner = (NaiveLLMScreener(chat) if name == "naive_llm"
-                             else FullPipeline(chat, matcher=matcher, run_seed=settings.seed))
+                             else FullPipeline(chat, matcher=matcher, run_seed=settings.seed,
+                                               l3=getattr(settings, "l3", "nli")))
                     counter.clear()
                     rec = _Recording(inner, counter)
                     twins: list[dict[str, int]] = []

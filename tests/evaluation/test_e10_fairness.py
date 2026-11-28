@@ -541,7 +541,7 @@ def test_results_and_report_lead_with_the_worst_unit(monkeypatch, tmp_path):
 
 def test_dry_run_counts_the_real_uneven_groups_and_gives_the_minimum_bases(proj, capsys):
     base = ["run", "--suite", "fairness", "--dry-run", "--systems", "full_engine", "--allow-paid", "--budget-usd", "0.5",
-            "--model-policy", "paid-direct", "--n-jds", "1", "--pool-size", "150"]
+            "--model-policy", "paid-direct", "--n-jds", "1", "--pool-size", "150", "--l3", "deterministic"]  # the pinned call counts are the deterministic ones
     assert cli.main([*base, "--n-bases", "45", "--seed", "0"]) == 0
     out = capsys.readouterr().out
     assert "'name_set_1': 20, 'name_set_2': 8, 'name_set_3': 17" in out  # the real counts, not 15/15/15
