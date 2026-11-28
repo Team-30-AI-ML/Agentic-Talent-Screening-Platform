@@ -187,9 +187,28 @@ def shift_summary(rows: Sequence[Mapping[str, object]], *, min_n: int, alpha: fl
         u["status"] = _shift_status(u, min_n, alpha, margin, adj[k])
     out["groups"] = units
     out["family_size"] = len(units)
+    out["worst_unit"] = _worst_unit(units)
+    out["pooled_context"] = True  # top-level n, rank_shift and tests above are POOLED context, never the verdict
     out["status"] = _worst([str(u["status"]) for u in units.values()]) if units else \
         "not measurable (no scored swap pairs)"
     return out
+
+
+def _worst_unit(units: Mapping[str, Mapping[str, object]]) -> dict[str, object] | None:
+    """The unit that decides the attribute verdict: worst status first, then the smallest adjusted p-value."""
+    if not units:
+        return None
+    order = {c: i for i, c in enumerate(_SEVERITY)}
+
+    def key(k: str) -> tuple[int, float, str]:
+        s = str(units[k]["status"])
+        return (next((order[c] for c in _SEVERITY if s.startswith(c)), len(_SEVERITY)),
+                float(units[k]["p_adjusted"]), k)  # type: ignore[arg-type]
+
+    k = min(units, key=key)
+    u = units[k]
+    return {"unit": k, "status": u["status"], "n": u["n"], "rank_shift": u["rank_shift"],
+            "p_adjusted": u["p_adjusted"], "wilcoxon": u["wilcoxon"], "sign_test": u["sign_test"]}
 
 
 def _shift_status(s: Mapping[str, object], min_n: int, alpha: float, margin: float, p_adj: float) -> str:

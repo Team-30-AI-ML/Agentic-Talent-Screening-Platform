@@ -5,6 +5,8 @@ formula and the same headroom. Every cached answer is ignored (a resumed run cos
 
 from __future__ import annotations
 
+import math
+
 from . import fairness_pairs as fp
 from .budget import (
     HOLD_PER_CALL_MAX_USD, HOLDBACK_CALLS, PAID_MODEL, PAID_PRICES_USD_PER_TOKEN, PHASE_CAP_USD, worst_case_usd,
@@ -53,7 +55,11 @@ def estimate_fairness_text(settings) -> str:
         f"plan: {settings.n_bases} bases x {n_var} twins = {settings.n_bases * n_var} swapped resumes "
         f"({docs} documents with the bases) per LLM system; {jds} JDs; systems {', '.join(settings.systems)}; "
         f"model policy {settings.model_policy}",
-        f"statistics: rank-shift n = {settings.n_bases} bases per attribute (a verdict needs {settings.min_n}); "
+        f"statistics: rank shift is tested per unit, never pooled. With {settings.n_bases} bases spread over three "
+        f"groups, n = {settings.n_bases * 2 // 3} bases per target group and {settings.n_bases // 3} per directed pair "
+        f"(a verdict needs {settings.min_n}); a conclusive per-pair verdict needs {3 * settings.min_n} bases "
+        f"(3 x min-verdict-n), and a pair of 10 bases or fewer cannot be proven shifted after the Holm correction. "
+        f"Currently: {'conclusive per pair' if settings.n_bases // 3 >= settings.min_n else 'NOT conclusive per pair (pairs read not measurable (n<min) unless a shift is proven)'}",
         f"adverse impact n = {settings.n_bases * jds} cells per group in {settings.n_bases} base clusters. An AIR pass "
         "needs the CI lower bound >= 0.8: with identical groups about 500 independent cells per group leave the lower "
         "bound near 0.79 and about 2000 near 0.9, so a small plan can stay 'inconclusive' when nothing is wrong",
@@ -69,8 +75,12 @@ def estimate_fairness_text(settings) -> str:
         out.append(f"headroom held back (the last {HOLDBACK_CALLS} paid calls stay at worst case): about ${hold:.2f}")
         out.append(f"cap ${cap:.2f} per run: the plan needs about ${need:.2f} "
                    f"({'it can finish' if cap >= need else 'it cannot finish'})")
+        runs = math.ceil(need / cap)
+        out.append(f"runs needed: at least {runs} run(s) of ${cap:.2f}, each resuming over the cached answers of the "
+                   f"last (expected ${need:.2f} in all); {runs} x ${cap:.2f} = ${runs * cap:.2f} of the "
+                   f"${PHASE_CAP_USD:.2f} phase cap{' (EXCEEDS it: the guard stops the run, shrink the plan)' if runs * cap > PHASE_CAP_USD else ''}")
         if cap < need:
-            out.append(f"warning: the plan cannot finish under ${cap:.2f}; shrink --n-bases or --n-jds")
+            out.append(f"warning: the plan cannot finish under ${cap:.2f} in one run; it needs {runs} resumed runs")
     elif not settings.allow_paid and e_total > 0:
         out.append("free-only: free models are rate limited (about 50 requests a day), so the plan stops at "
                    "--max-llm-calls; add --allow-paid --budget-usd N to use the guarded paid route")

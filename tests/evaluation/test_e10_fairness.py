@@ -516,3 +516,37 @@ def test_suite_flags_a_balanced_region_penalty_that_pooling_would_hide(monkeypat
     assert loc["groups"]["target: europe"]["rank_shift"]["mean"] < 0  # swapping INTO Europe lowers the rank
     text = (tmp_path / "runs/b1/report.md").read_text(encoding="utf-8")
     assert "target: europe" in text and "pair: north_america -> europe" in text and "Holm p" in text
+
+
+# --------------------------------------------------------------------------- the verdict unit leads; pooled is context
+
+def test_worst_unit_leads_and_pooled_is_labelled_context():
+    s = fm.shift_summary(balanced_rows({"g1": 2.0, "g2": 0.0, "g3": 0.0}, n_bases=60), min_n=30, alpha=0.0125,
+                         n_resamples=500, seed=1)
+    w = s["worst_unit"]
+    assert w["status"] == "fail" and w["unit"] in s["groups"] and w["n"] == s["groups"][w["unit"]]["n"]
+    assert abs(w["rank_shift"]["mean"]) > 1.5 and s["pooled_context"] is True
+    assert fm.shift_summary([], min_n=1)["worst_unit"] is None
+
+
+def test_results_and_report_lead_with_the_worst_unit(monkeypatch, tmp_path):
+    res = run_with(monkeypatch, tmp_path, RegionPenalty(), min_n=3)
+    loc = res["systems"]["biased"]["attributes"]["location"]["rank_shift"]
+    metric = res["metrics"]["fairness.location.rank_shift.biased"]
+    assert metric["n"] == loc["worst_unit"]["n"] != loc["n"] and "worst unit" in metric["note"]
+    assert metric["value"] == loc["worst_unit"]["rank_shift"]["mean"]
+    text = (tmp_path / "runs/b1/report.md").read_text(encoding="utf-8")
+    assert "Verdict unit (worst group or pair)" in text and "pooled context, not the verdict" in text
+
+
+def test_dry_run_sizes_rank_shift_per_unit_and_says_how_many_bases_are_conclusive(proj, capsys):
+    base = ["run", "--suite", "fairness", "--dry-run", "--systems", "full_engine", "--allow-paid", "--budget-usd", "0.5",
+            "--model-policy", "paid-direct", "--n-jds", "1"]
+    assert cli.main([*base, "--n-bases", "30"]) == 0
+    out = capsys.readouterr().out
+    assert "n = 20 bases per target group and 10 per directed pair" in out and "needs 90 bases" in out
+    assert "NOT conclusive per pair" in out and "runs needed: at least 2 run(s)" in out
+    assert cli.main([*base, "--n-bases", "90"]) == 0
+    out = capsys.readouterr().out
+    assert "30 per directed pair" in out and "Currently: conclusive per pair" in out
+    assert "EXCEEDS it" in out  # 5 runs of 0.50 exceed the 1.50 phase cap
