@@ -60,7 +60,7 @@ opened, per key **fingerprint** (a salted sha256 prefix; never the key). Rows ar
 lowers `baseline_usd`, which `store merge` uses to keep the lower baseline when two stores opened the same phase.
 The figures are public, like the other spend totals. The authoritative baseline is the reviewed constant
 `PHASE_BASELINES_USD` in `budget.py` (set from the output of `phase-open`); the store row can only lower it, so a
-deleted, reverted or forked store cannot reset the $1.50 M1 total.
+deleted, reverted or forked store cannot reset the $3.00 M1 total.
 
 ## The embedding baseline (E15c)
 

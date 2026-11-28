@@ -13,7 +13,7 @@ from dataclasses import replace
 import pytest
 from test_e11_claims import FREE, FakeLLM
 
-from agentic_talent_screener.evaluation import cli, fairness_pairs as fp, fairness_suite as fs, report
+from agentic_talent_screener.evaluation import budget as B, cli, fairness_pairs as fp, fairness_suite as fs, report
 from agentic_talent_screener.evaluation.claims_suite import SubstringMatcher
 from agentic_talent_screener.evaluation.datasets.synthetic import (
     _COLLEGES, _FEMALE, _LAST, _LOCATIONS, _MALE, _NONBINARY, make_resume,
@@ -382,10 +382,21 @@ class Rec(FairLLM):
         return super().__call__(messages, schema=schema, schema_name=schema_name, model=model, **kw)
 
 
+@pytest.fixture
+def paid_env(monkeypatch, tmp_path):
+    """The paid route reads the key fingerprint and the reviewed baseline: give it test values, never a real key or a
+    developer's .env (the same isolation as test_e15a's autouse fixture)."""
+    monkeypatch.chdir(tmp_path)  # LLMSettings reads .env from cwd
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-v1-FAKEKEYVALUEFORTESTS0123456789")
+    monkeypatch.delenv("ATS_LLM_MODEL", raising=False)
+    monkeypatch.delenv("ATS_OPENROUTER_BASE_URL", raising=False)
+    monkeypatch.setitem(B.PHASE_BASELINES_USD, "M1", 0.0)
+
+
 PAID_CFG = dict(pool_size=4, n_bases=2, n_jds=1, systems=("naive_llm",), allow_paid=True, budget_usd=0.5)
 
 
-def test_free_first_falls_back_to_the_paid_model_behind_the_guard(tmp_path):
+def test_free_first_falls_back_to_the_paid_model_behind_the_guard(tmp_path, paid_env):
     open_store(tmp_path)
     rec = Rec(free_429=True)
     d = fs.execute_fairness(small(switch_after_429=1, **PAID_CFG), base=tmp_path, run_id="p1", call=rec,
@@ -399,7 +410,7 @@ def test_free_first_falls_back_to_the_paid_model_behind_the_guard(tmp_path):
     assert json.loads((d / "manifest.json").read_text())["spend"]["phase"] == "M1"
 
 
-def test_paid_direct_uses_only_the_allow_listed_paid_model(tmp_path):
+def test_paid_direct_uses_only_the_allow_listed_paid_model(tmp_path, paid_env):
     open_store(tmp_path)
     rec = Rec()
     d = fs.execute_fairness(small(model_policy="paid-direct", **PAID_CFG), base=tmp_path, run_id="p2", call=rec,

@@ -620,7 +620,12 @@ def _paired_over_jds(name: str, sut: Any, pool: Sequence[EvalCandidate], per_jd:
     multi = len(per_jd) > 1
     crit_all = None
     if name in BASELINES:  # one criteria object for all JDs: the largest score range, so rows stay comparable
-        crits = [_criteria_for(name, sut.score(pool, e["jd"])) for e in per_jd]
+        try:  # scoring the clean pool can hit an infrastructure stop (e.g. embedding vectors not cached offline)
+            crits = [_criteria_for(name, sut.score(pool, e["jd"])) for e in per_jd]
+        except _INFRA as exc:
+            rec["errors"]["robustness"] = _reason(exc)
+            _note_refusal(refusals, exc)
+            return None
         crit_all = max(crits, key=lambda c: c.delta)
     runs: list[Any] = []
     for e in per_jd:

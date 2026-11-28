@@ -427,11 +427,11 @@ def test_the_phase_key_view_still_binds_when_usage_lies():
     u = Usage()
     m = e15a.meter(u, cap=0.50)
     m.authorize(PAID, e15a.MSGS, e15a.SCHEMA, 100)
-    u.charge(1.45)  # real spend on the key far above what the usage block says
+    u.charge(e15a.B.PHASE_CAP_USD - 0.05)  # real spend on the key far above what the usage block says
     m.settle([{"cost": 0.0}])
     with pytest.raises(e15a.BudgetExceeded):
         m.authorize(PAID, e15a.MSGS, e15a.SCHEMA, 100)
-    m.run_cap = 2.0  # even with a larger run cap the phase key view refuses
+    m.run_cap = 5.0  # even with a larger run cap the phase key view refuses
     with pytest.raises(e15a.BudgetExceeded, match="phase cap"):
         m.authorize(PAID, e15a.MSGS, e15a.SCHEMA, 100_000)
 

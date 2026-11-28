@@ -32,6 +32,7 @@ F1, F2 = "google/gemma-4-31b-it:free", "google/gemma-4-26b-a4b-it:free"
 MSGS = [{"role": "user", "content": "hello"}]
 SCHEMA = {"type": "object"}
 SECRET = "sk-or-v1-SECRETKEYVALUE0123456789"
+SHIFT = B.PHASE_CAP_USD - 1.50  # the M1 cap was raised from 1.50 (user approval, 2026-11-25): pins move with it
 TINY = dict(pool_size=10, n_bases=3, n_jds=2, families=("A1",), min_n=5, n_resamples=200, seed=0, max_llm_calls=10_000)
 
 
@@ -282,8 +283,8 @@ def test_billed_then_failed_calls_count(tmp_path):
     assert seen == [PAID, PAID] and m.last_delta >= 0.5 - 1e-9
 
 
-def test_phase_cap_blocks_at_1_50():
-    led = Ledger(1.4995)
+def test_phase_cap_blocks_at_the_cap():
+    led = Ledger(1.4995 + SHIFT)
     m = meter(Usage(), led)
     with pytest.raises(BudgetExceeded, match="phase cap"):
         m.authorize(PAID, MSGS, SCHEMA, 1000)
@@ -292,7 +293,7 @@ def test_phase_cap_blocks_at_1_50():
 
 
 def test_phase_cap_counts_run_spend():
-    u, led = Usage(), Ledger(1.30)
+    u, led = Usage(), Ledger(1.30 + SHIFT)
     m = meter(u, led)
     u.v = 0.21
     with pytest.raises(BudgetExceeded, match="phase cap"):
@@ -332,13 +333,13 @@ def test_store_baseline_can_only_lower_the_effective_baseline():
 
 def test_key_view_binds_when_the_ledger_is_behind():
     """/key says 1.45 was spent on the key since the phase opened although this ledger knows 0."""
-    u = Usage(11.45)  # another worktree spent 1.45 since the phase opened at 10.00; this run starts after that
+    u = Usage(11.45 + SHIFT)  # another worktree spent 1.45 + SHIFT since the phase opened at 10.00; this run starts after that
     m = meter(u)
     B.PHASE_BASELINES_USD["M1"] = 10.0
     m.ledger.baseline = 10.0
     with pytest.raises(BudgetExceeded, match="phase cap"):
         m.authorize(PAID, MSGS, SCHEMA, 120_000)
-    assert m.views["binding"] == "key" and m.views["key_view_usd"] == pytest.approx(1.45)
+    assert m.views["binding"] == "key" and m.views["key_view_usd"] == pytest.approx(1.45 + SHIFT)
 
 
 def test_old_schema_refuses_before_any_paid_call():
@@ -418,7 +419,7 @@ def test_finish_records_both_figures():
     fin = m.finish()
     row = led.rows[0]
     assert row[:2] == ("r1", PAID) and row[2] == pytest.approx(0.07) and row[3] == pytest.approx(m.reserved)
-    assert row[5] == "M1" and fin["phase_remaining_usd"] == pytest.approx(1.50 - max(0.07, m.reserved))
+    assert row[5] == "M1" and fin["phase_remaining_usd"] == pytest.approx(B.PHASE_CAP_USD - max(0.07, m.reserved))
 
 
 # ---------------------------------------------------------------- routing
@@ -595,7 +596,7 @@ def test_store_ledger_satisfies_the_protocol_and_counts_max(tmp_path):
         led.record_spend("c", PAID, 9.0, 9.0, 1, "M2")
         assert led.phase_total("M1") == pytest.approx(0.70) and isinstance(led.phase_total("M1"), float)
         m.authorize(PAID, MSGS, SCHEMA, 1000)  # 0.70 + small < 1.50
-        led.record_spend("d", PAID, 0.80, 0.0, 1, "M1")
+        led.record_spend("d", PAID, 0.80 + SHIFT, 0.0, 1, "M1")
         with pytest.raises(BudgetExceeded, match="phase cap"):
             m.authorize(PAID, MSGS, SCHEMA, 1000)
 
@@ -608,7 +609,7 @@ def test_store_ledger_run_finish_writes_one_row_with_views(tmp_path):
         u.v = 0.01
         fin = m.finish()
         assert st.phase_summary("M1")["requests"] == 1 and fin["binding"] in ("ledger", "key")
-        assert fin["baseline_usd"] == 0.0 and fin["phase_remaining_usd"] < 1.5
+        assert fin["baseline_usd"] == 0.0 and fin["phase_remaining_usd"] < B.PHASE_CAP_USD
 
 
 def test_missing_store_refuses_paid_calls(tmp_path):
@@ -660,7 +661,7 @@ def test_v1_store_is_upgraded_and_a_missing_table_is_caught(tmp_path):
 def test_runs_dir_cannot_reset_the_phase_total(tmp_path):
     open_store(tmp_path)
     with EvalStore.for_root(tmp_path) as st:
-        StoreLedger(st).record_spend("old", PAID, 1.4999, 1.4999, 10, "M1")
+        StoreLedger(st).record_spend("old", PAID, 1.4999 + SHIFT, 1.4999 + SHIFT, 10, "M1")
     rec = Recorder(fail_free_on=lambda s: True)
     for rd in ("runs", "runs/alt"):  # a new --runs-dir must not matter
         d = execute(CoreSettings(systems=("full_engine",), allow_paid=True, budget_usd=0.5, switch_after_429=1,
@@ -677,9 +678,9 @@ def test_two_worktrees_cannot_each_spend_the_phase(tmp_path):
     u = Usage()
     for wt in ("wtA", "wtB"):  # both checkouts hold the same history: 1.00 of M1 spent
         st, led, m = _store_meter(tmp_path / wt, u, baseline=0.0)
-        led.record_spend("earlier", PAID, 1.0, 1.0, 1, "M1")
+        led.record_spend("earlier", PAID, 1.0 + SHIFT, 1.0 + SHIFT, 1, "M1")
         st.close()
-    u.v = 1.0
+    u.v = 1.0 + SHIFT
     stA, ledA, mA = _store_meter(tmp_path / "wtA", u, baseline=0.0)
     mA.authorize(PAID, MSGS, SCHEMA, 100)
     u.v += 0.45  # worktree A spends 0.45 more: M1 is at 1.45 on the key
@@ -698,7 +699,7 @@ def test_deleted_store_plus_phase_open_cannot_reset_the_phase(tmp_path):
     led.record_spend("r1", PAID, 1.5, 1.5, 10, "M1")
     st.close()
     (tmp_path / "eval_store.sqlite3").unlink()
-    u.v = 4.5  # the key spent 1.50 since the committed baseline of 3.00
+    u.v = 4.5 + SHIFT  # the key spent the whole cap since the committed baseline of 3.00
     st, led, m = _store_meter(tmp_path, u, baseline=3.0)  # phase-open again on a fresh store: ledger is empty
     with pytest.raises(BudgetExceeded, match="phase cap"):
         m.authorize(PAID, MSGS, SCHEMA, 100)
@@ -711,10 +712,10 @@ def test_reverted_store_cannot_reset_the_phase(tmp_path):
     st.close()
     snapshot = (tmp_path / "eval_store.sqlite3").read_bytes()  # the committed store before the spending
     st = EvalStore.for_root(tmp_path)
-    StoreLedger(st).record_spend("r1", PAID, 1.45, 1.45, 10, "M1")
+    StoreLedger(st).record_spend("r1", PAID, 1.45 + SHIFT, 1.45 + SHIFT, 10, "M1")
     st.close()
     (tmp_path / "eval_store.sqlite3").write_bytes(snapshot)  # git checkout of the older store
-    u.v = 4.45
+    u.v = 4.45 + SHIFT
     st = EvalStore.for_root(tmp_path)
     assert StoreLedger(st).phase_total("M1") == 0
     m = SpendMeter(u, StoreLedger(st), run_id="r", run_cap_usd=0.5)
@@ -1086,7 +1087,7 @@ def test_cli_reason_phase_cap(cli_env, capsys):
     tmp_path, _ = cli_env
     open_store(tmp_path)
     with EvalStore.for_root(tmp_path) as st:
-        st.record_spend("old", PAID, 1.4999, 1.4999, 1, "M1")
+        st.record_spend("old", PAID, 1.4999 + SHIFT, 1.4999 + SHIFT, 1, "M1")
     _expect("phase_cap", "M1 phase spend cap reached",
             *_run_cli(tmp_path, capsys, "--allow-paid", "--budget-usd", "0.5"))
 
