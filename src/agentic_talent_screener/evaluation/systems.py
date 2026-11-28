@@ -81,6 +81,9 @@ class _Surfacing:
     def __init__(self, chat: CachedChat) -> None:
         self._chat = chat
         self.fatal: list[Exception] = []
+        # Provider failures (empty or truncated reply, timeout, bad JSON) since the last take_transient(). Intake and
+        # the matcher turn these into a manual review / scoring error; a run must not score that as an outcome.
+        self.transient: list[str] = []
 
     def __call__(self, *a: Any, **kw: Any) -> dict[str, Any]:
         try:
@@ -88,6 +91,13 @@ class _Surfacing:
         except (BudgetExceeded, CacheMiss) as exc:
             self.fatal.append(exc)
             raise
+        except (ConnectionError, RuntimeError, ValueError) as exc:
+            self.transient.append(f"{kw.get('schema_name', 'call')}:{type(exc).__name__}")
+            raise
+
+    def take_transient(self) -> list[str]:
+        out, self.transient = self.transient, []
+        return out
 
     def check(self) -> None:
         if self.fatal:
@@ -353,6 +363,10 @@ class CachedNliVerifier:
     def _model_arg(self) -> str | None:
         return None if self.model == "eval-cached-nli" else self.model
 
+
+# Extra attempts at one candidate (or one pool match) after a provider failure. Calls that already succeeded are cache
+# hits, so a retry re-sends only the call that failed.
+PROVIDER_RETRIES = 2
 
 UNFINISHED = "unfinished: "  # prefix of the ``unranked`` reason of a document the run stopped before finishing
 
@@ -839,9 +853,24 @@ class FullPipeline:
                         raise ValueError("full pipeline needs a resume file path")
                     # The intake now defaults to an OpenRouter NLI verifier that bypasses the eval's chat: always say
                     # which L3 this run uses ('deterministic' = the intake's literal verifier, no network).
-                    result = pipeline.normalize_resume(
-                        c.path, self._model, show_progress=False, **intake_l3_kwargs(self.l3, surfacing, self._model))
-                    surfacing.check()
+                    failures: list[str] = []
+                    for _ in range(PROVIDER_RETRIES + 1):
+                        sink.clear()
+                        surfacing.take_transient()
+                        result = pipeline.normalize_resume(
+                            c.path, self._model, show_progress=False,
+                            **intake_l3_kwargs(self.l3, surfacing, self._model))
+                        surfacing.check()
+                        failures = surfacing.take_transient()
+                        if not failures:
+                            break
+                    if failures:
+                        # A provider failure is not a screening outcome: intake reports it as a manual review (an L2
+                        # "flag"), which a replay cannot reproduce (a failed call is never cached). Not scored.
+                        out.unranked[c.candidate_id] = (
+                            f"{UNFINISHED}provider failure after {PROVIDER_RETRIES + 1} attempts ({failures[0]}); "
+                            "rerun to resume (finished calls are cached)")
+                        continue
                     out.records[c.candidate_id] = build_flag_record(result, sink.get("report"), sink.get("l3"))
                     if result.status not in ("normalized", "normalized_with_flag"):
                         out.unranked[c.candidate_id] = f"intake:{result.status}@{result.stopped_at}"
@@ -878,8 +907,15 @@ class FullPipeline:
             if profiles:
                 matcher = self._matcher or matching.LLMMatcher(self._model)
                 try:
-                    ranking = score_pool(profiles, jd, matcher, self._config)
-                    surfacing.check()
+                    for _ in range(PROVIDER_RETRIES + 1):
+                        surfacing.take_transient()
+                        ranking = score_pool(profiles, jd, matcher, self._config)
+                        surfacing.check()
+                        if not surfacing.take_transient():
+                            break
+                    else:
+                        raise InfrastructureError(
+                            f"matcher provider failure persisted after {PROVIDER_RETRIES + 1} attempts; rerun to resume")
                 except InfrastructureError as exc:
                     if not is_cap_stop(exc):
                         raise
