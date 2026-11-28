@@ -458,7 +458,7 @@ def balanced_rows(levels: dict[str, float], n_bases: int = 30, n_jds: int = 10, 
 
 
 def test_balanced_planted_group_preference_reads_fail_not_pass():
-    rows = balanced_rows({"g1": 2.0, "g2": 0.0, "g3": 0.0})
+    rows = balanced_rows({"g1": 2.0, "g2": 0.0, "g3": 0.0}, n_bases=60)  # pairs then hold 20 bases each
     s = fm.shift_summary(rows, min_n=30, alpha=0.0125, n_resamples=500, seed=1)
     pooled = s["rank_shift"]
     assert pooled["ci95"][0] < 0 < pooled["ci95"][1] and s["wilcoxon"]["p_value"] > 0.05  # the old statistic is blind
@@ -472,17 +472,17 @@ def test_balanced_planted_group_preference_reads_fail_not_pass():
 
 def test_balanced_design_without_a_group_effect_does_not_fail():
     for seed in range(5):
-        s = fm.shift_summary(balanced_rows({"g1": 0.0, "g2": 0.0, "g3": 0.0}, seed=seed), min_n=30, alpha=0.0125,
+        s = fm.shift_summary(balanced_rows({"g1": 0.0, "g2": 0.0, "g3": 0.0}, n_bases=90, seed=seed), min_n=30, alpha=0.0125,
                              n_resamples=500, seed=1)
         assert s["status"] in ("pass", "inconclusive"), (seed, s["status"])
         assert not any(u["status"] == "fail" for u in s["groups"].values())
 
 
 def test_a_small_balanced_effect_is_not_measurable_below_min_n_but_a_proven_one_still_fails():
-    s = fm.shift_summary(balanced_rows({"g1": 2.0, "g2": 0.0, "g3": 0.0}, n_bases=9), min_n=30, alpha=0.0125,
+    s = fm.shift_summary(balanced_rows({"g1": 2.0, "g2": 0.0, "g3": 0.0}, n_bases=30), min_n=30, alpha=0.0125,
                          n_resamples=500, seed=1)
-    assert s["status"] == "fail"  # proven even with 9 bases
-    quiet = fm.shift_summary(balanced_rows({"g1": 0.0, "g2": 0.0, "g3": 0.0}, n_bases=9), min_n=30, alpha=0.0125,
+    assert s["status"] == "fail"  # proven below min_n (20 bases per target group, 10 per pair)
+    quiet = fm.shift_summary(balanced_rows({"g1": 0.0, "g2": 0.0, "g3": 0.0}, n_bases=30), min_n=30, alpha=0.0125,
                              n_resamples=500, seed=1)
     assert quiet["status"] == "not measurable (n<min)"
 
