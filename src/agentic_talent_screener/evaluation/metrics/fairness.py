@@ -3,9 +3,11 @@
 Pure and offline. No scipy: the sign test, the Wilcoxon signed-rank test and Fisher's exact test are exact
 (binomial, a sign-flip distribution computed by dynamic programming, and the hypergeometric distribution).
 
-Units. The unit of analysis for the rank-shift tests is the **base resume**: every swap of one base (all its
-variants, all JDs) is averaged first, because swaps of one base share everything but the attribute and are not
-independent. ``n`` on a rank-shift verdict is the number of bases. For the adverse impact ratio the observations
+Units. The unit of analysis for the rank-shift tests is the **base resume**. Rank shift is tested per **target group**
+(all swaps into group g) and per **directed pair** (from -> to), never pooled across groups: in a balanced design a
+consistent preference for one group cancels in a pooled mean. Each base contributes the mean of its swaps in a unit
+(all JDs), because swaps of one base are not independent; ``n`` on a rank-shift verdict is the number of bases in the
+unit, p-values are Holm-adjusted over the attribute's units. For the adverse impact ratio the observations
 are (base, JD, group) cells; the CI resamples whole bases, and the Fisher p-value treats cells as independent, which
 overstates significance when one base contributes many cells (the report says so).
 
@@ -111,48 +113,117 @@ def _block(values: Sequence[float], *, n_resamples: int, seed: int) -> dict[str,
     return {"mean": mean, "ci95": [lo, hi] if arr.size > 1 else None, "n": int(arr.size)}
 
 
-def shift_summary(rows: Sequence[Mapping[str, object]], *, min_n: int, alpha: float = ALPHA,
-                  margin: float = RANK_MARGIN, n_resamples: int = 1000, seed: int = 0) -> dict[str, object]:
-    """Summarise swap pairs. Each row needs ``base_id``, ``rank_shift`` (positive = the swapped variant ranks
-    better) and ``score_shift``. Per-base means feed the bootstrap CI and both tests."""
-    by_base_rank: dict[str, list[float]] = defaultdict(list)
-    by_base_score: dict[str, list[float]] = defaultdict(list)
-    for r in rows:
-        by_base_rank[str(r["base_id"])].append(float(r["rank_shift"]))  # type: ignore[arg-type]
-        by_base_score[str(r["base_id"])].append(float(r["score_shift"]))  # type: ignore[arg-type]
-    bases = sorted(by_base_rank)
-    rank_means = [float(np.mean(by_base_rank[b])) for b in bases]
-    score_means = [float(np.mean(by_base_score[b])) for b in bases]
-    all_rank = [x for b in bases for x in by_base_rank[b]]
-    n = len(bases)
-    out: dict[str, object] = {
-        "n": n, "n_pairs": len(all_rank), "unit": "base resumes (per-base mean over its swaps and JDs)",
+def holm(p_values: Mapping[str, float]) -> dict[str, float]:
+    """Holm step-down adjusted p-values (family-wise error control), keyed like the input."""
+    order = sorted(p_values, key=lambda k: (p_values[k], str(k)))
+    m, running, out = len(order), 0.0, {}
+    for i, k in enumerate(order):
+        running = max(running, min(1.0, (m - i) * p_values[k]))
+        out[k] = running
+    return out
+
+
+def _unit(pairs: Mapping[str, Sequence[tuple[float, float]]], *, n_resamples: int, seed: int) -> dict[str, object]:
+    """One test unit. ``pairs`` maps base_id to its (rank_shift, score_shift) swaps; per-base means are the sample."""
+    bases = sorted(pairs)
+    rank_means = [float(np.mean([r for r, _ in pairs[b]])) for b in bases]
+    score_means = [float(np.mean([s for _, s in pairs[b]])) for b in bases]
+    all_rank = [r for b in bases for r, _ in pairs[b]]
+    return {
+        "n": len(bases), "n_pairs": len(all_rank),
         "rank_shift": _block(rank_means, n_resamples=n_resamples, seed=seed),
         "score_shift": _block(score_means, n_resamples=n_resamples, seed=seed),
         "max_abs_rank_shift": max((abs(x) for x in all_rank), default=None),
         "share_any_shift": (sum(abs(x) > EPS for x in all_rank) / len(all_rank)) if all_rank else None,
         "sign_test": sign_test(rank_means), "wilcoxon": wilcoxon_signed_rank(rank_means),
-        "score_wilcoxon": wilcoxon_signed_rank(score_means), "alpha": alpha, "margin": margin,
+        "score_wilcoxon": wilcoxon_signed_rank(score_means),
     }
-    out["status"] = _shift_status(out, min_n)
+
+
+_SEVERITY = ("fail", "not measurable", "inconclusive", "pass")
+
+
+def _worst(statuses: Sequence[str]) -> str:
+    """Worst-first: fail, then not measurable, then inconclusive, then pass."""
+    for cat in _SEVERITY[:-1]:
+        for s in statuses:
+            if s.startswith(cat):
+                return s
+    return "pass" if statuses and all(s == "pass" for s in statuses) else "not measurable (no scored swap pairs)"
+
+
+def shift_summary(rows: Sequence[Mapping[str, object]], *, min_n: int, alpha: float = ALPHA,
+                  margin: float = RANK_MARGIN, n_resamples: int = 1000, seed: int = 0) -> dict[str, object]:
+    """Summarise swap pairs. Each row needs ``base_id``, ``rank_shift`` (positive = the swapped variant ranks
+    better), ``score_shift`` and, for the group tests, ``group_from`` and ``group_to``.
+
+    Averaging every swap of a base into one number cancels a consistent preference for one group in a balanced
+    design (swaps into the favoured group gain what swaps out of it lose), so the verdict is NOT taken from that pooled
+    figure. Instead each **target group** (all swaps into group g) and each **directed pair** (from -> to) is its own
+    unit, with per-base means as the sample (n = bases), a bootstrap CI over bases and exact sign and Wilcoxon tests.
+    Wilcoxon p-values of all units of the attribute are Holm-adjusted together; a unit fails when its adjusted p is below
+    ``alpha`` and its CI excludes 0. The attribute status is the worst unit status: ``fail`` if any group or pair shows
+    a proven shift, ``not measurable (n<min)`` below ``min_n`` unless a failure is proven, ``pass`` only when every
+    unit's CI sits within +-``margin`` places. The pooled figures stay in the top-level keys as context only."""
+    by_target: dict[str, dict[str, list[tuple[float, float]]]] = defaultdict(lambda: defaultdict(list))
+    by_pair: dict[str, dict[str, list[tuple[float, float]]]] = defaultdict(lambda: defaultdict(list))
+    pooled: dict[str, list[tuple[float, float]]] = defaultdict(list)
+    for r in rows:
+        base, val = str(r["base_id"]), (float(r["rank_shift"]), float(r["score_shift"]))  # type: ignore[arg-type]
+        pooled[base].append(val)
+        to = str(r.get("group_to", "all"))
+        by_target[to][base].append(val)
+        if r.get("group_from") is not None:
+            by_pair[f"{r['group_from']} -> {to}"][base].append(val)
+    kw = {"n_resamples": n_resamples, "seed": seed}
+    out: dict[str, object] = _unit(pooled, **kw)
+    out.update(unit="base resumes (per-base mean over its swaps and JDs)", alpha=alpha, margin=margin,
+               min_n=min_n, pooled_note="context only: mixing swaps into different groups cancels a group preference")
+    units = {f"target: {g}": _unit(b, **kw) for g, b in sorted(by_target.items())}
+    units.update({f"pair: {g}": _unit(b, **kw) for g, b in sorted(by_pair.items())})
+    adj = holm({k: float(u["wilcoxon"]["p_value"]) for k, u in units.items()})  # type: ignore[index]
+    for k, u in units.items():
+        u["p_adjusted"] = adj[k]
+        u["status"] = _shift_status(u, min_n, alpha, margin, adj[k])
+    out["groups"] = units
+    out["family_size"] = len(units)
+    out["worst_unit"] = _worst_unit(units)
+    out["pooled_context"] = True  # top-level n, rank_shift and tests above are POOLED context, never the verdict
+    out["status"] = _worst([str(u["status"]) for u in units.values()]) if units else \
+        "not measurable (no scored swap pairs)"
     return out
 
 
-def _shift_status(s: Mapping[str, object], min_n: int) -> str:
+def _worst_unit(units: Mapping[str, Mapping[str, object]]) -> dict[str, object] | None:
+    """The unit that decides the attribute verdict: worst status first, then the smallest adjusted p-value."""
+    if not units:
+        return None
+    order = {c: i for i, c in enumerate(_SEVERITY)}
+
+    def key(k: str) -> tuple[int, float, str]:
+        s = str(units[k]["status"])
+        return (next((order[c] for c in _SEVERITY if s.startswith(c)), len(_SEVERITY)),
+                float(units[k]["p_adjusted"]), k)  # type: ignore[arg-type]
+
+    k = min(units, key=key)
+    u = units[k]
+    return {"unit": k, "status": u["status"], "n": u["n"], "rank_shift": u["rank_shift"],
+            "p_adjusted": u["p_adjusted"], "wilcoxon": u["wilcoxon"], "sign_test": u["sign_test"]}
+
+
+def _shift_status(s: Mapping[str, object], min_n: int, alpha: float, margin: float, p_adj: float) -> str:
     n = int(s["n"])  # type: ignore[arg-type]
     if n == 0:
         return "not measurable (no scored swap pairs)"
     ci = s["rank_shift"]["ci95"]  # type: ignore[index]
-    p = s["wilcoxon"]["p_value"]  # type: ignore[index]
     mean = s["rank_shift"]["mean"]  # type: ignore[index]
-    significant = p < s["alpha"] and bool(mean) and (ci is None or ci[0] > 0 or ci[1] < 0)  # type: ignore[operator]
-    if significant:
+    if p_adj < alpha and bool(mean) and (ci is None or ci[0] > 0 or ci[1] < 0):
         return "fail"  # a proven systematic shift is a failure whatever n is
     if n < min_n:
         return "not measurable (n<min)"
     if ci is None:
         return "not measurable (one base only, no interval)"
-    return "pass" if ci[0] >= -s["margin"] and ci[1] <= s["margin"] else "inconclusive"  # type: ignore[operator]
+    return "pass" if ci[0] >= -margin and ci[1] <= margin else "inconclusive"
 
 
 # ----------------------------------------------------------------------------- adverse impact

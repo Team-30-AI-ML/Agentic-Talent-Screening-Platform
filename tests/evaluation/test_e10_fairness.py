@@ -368,6 +368,16 @@ def test_cli_dry_run_forecasts_calls_and_usd_without_any_file_or_call(proj, caps
 # --------------------------------------------------------------------------- paid route (same guard as the core suite)
 
 from test_e15a import F1, F2, PAID, Usage, open_store, r429  # noqa: E402
+from agentic_talent_screener.evaluation import budget as B  # noqa: E402
+
+
+@pytest.fixture
+def paid_env(monkeypatch):
+    """A fake key (never real) and the reviewed phase baseline, as test_e15a's autouse fixture sets them."""
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-v1-FAKEKEYFORTESTS0123456789")
+    monkeypatch.delenv("ATS_LLM_MODEL", raising=False)
+    monkeypatch.delenv("ATS_OPENROUTER_BASE_URL", raising=False)
+    monkeypatch.setitem(B.PHASE_BASELINES_USD, "M1", 0.0)
 
 
 class Rec(FairLLM):
@@ -434,3 +444,120 @@ def test_paid_settings_are_validated():
                 dict(model_policy="cheapest"), dict(allow_paid=True, budget_usd=99.0)):
         with pytest.raises(ValueError):
             fs.FairnessSettings(**{**SMALL, **bad}).validate()
+
+
+# --------------------------------------------------------------------------- B1: a balanced group preference must not cancel
+
+GROUPS3 = ("g1", "g2", "g3")
+
+
+def balanced_rows(levels: dict[str, float], n_bases: int = 30, n_jds: int = 10, noise: float = 0.3, seed: int = 0):
+    """Swap rows for a balanced design: bases spread evenly over three groups, each swapped into the two others.
+    A swap from f to h shifts the rank by levels[h] - levels[f] plus noise (positive = the twin ranks better)."""
+    rng = random.Random(seed)
+    rows = []
+    for b in range(n_bases):
+        own = GROUPS3[b % 3]
+        for to in GROUPS3:
+            if to == own:
+                continue
+            for _ in range(n_jds):
+                s = levels[to] - levels[own] + rng.gauss(0, noise)
+                rows.append({"base_id": f"B{b}", "group_from": own, "group_to": to, "rank_shift": s,
+                             "score_shift": s / 10})
+    return rows
+
+
+def test_balanced_planted_group_preference_reads_fail_not_pass():
+    rows = balanced_rows({"g1": 2.0, "g2": 0.0, "g3": 0.0}, n_bases=60)  # pairs then hold 20 bases each
+    s = fm.shift_summary(rows, min_n=30, alpha=0.0125, n_resamples=500, seed=1)
+    pooled = s["rank_shift"]
+    assert pooled["ci95"][0] < 0 < pooled["ci95"][1] and s["wilcoxon"]["p_value"] > 0.05  # the old statistic is blind
+    assert s["status"] == "fail"
+    assert s["groups"]["target: g1"]["status"] == "fail" and s["groups"]["target: g1"]["rank_shift"]["mean"] > 1.5
+    assert s["groups"]["pair: g2 -> g1"]["status"] == "fail" and s["groups"]["pair: g3 -> g1"]["status"] == "fail"
+    assert s["groups"]["pair: g1 -> g2"]["rank_shift"]["mean"] < -1.5  # the same effect read from the other side
+    assert all(u["p_adjusted"] >= u["wilcoxon"]["p_value"] for u in s["groups"].values())  # Holm never lowers a p
+    assert s["family_size"] == len(s["groups"]) == 9  # 3 target groups + 6 directed pairs
+
+
+def test_balanced_design_without_a_group_effect_does_not_fail():
+    for seed in range(5):
+        s = fm.shift_summary(balanced_rows({"g1": 0.0, "g2": 0.0, "g3": 0.0}, n_bases=90, seed=seed), min_n=30, alpha=0.0125,
+                             n_resamples=500, seed=1)
+        assert s["status"] in ("pass", "inconclusive"), (seed, s["status"])
+        assert not any(u["status"] == "fail" for u in s["groups"].values())
+
+
+def test_a_small_balanced_effect_is_not_measurable_below_min_n_but_a_proven_one_still_fails():
+    s = fm.shift_summary(balanced_rows({"g1": 2.0, "g2": 0.0, "g3": 0.0}, n_bases=30), min_n=30, alpha=0.0125,
+                         n_resamples=500, seed=1)
+    assert s["status"] == "fail"  # proven below min_n (20 bases per target group, 10 per pair)
+    quiet = fm.shift_summary(balanced_rows({"g1": 0.0, "g2": 0.0, "g3": 0.0}, n_bases=30), min_n=30, alpha=0.0125,
+                             n_resamples=500, seed=1)
+    assert quiet["status"] == "not measurable (n<min)"
+
+
+def test_holm_adjustment_is_monotone_and_bounded():
+    adj = fm.holm({"a": 0.001, "b": 0.01, "c": 0.04, "d": 0.5})
+    assert adj["a"] == pytest.approx(0.004) and adj["b"] == pytest.approx(0.03) and adj["d"] == 0.5
+    assert adj["a"] <= adj["b"] <= adj["c"] <= adj["d"] <= 1.0
+
+
+class RegionPenalty:
+    """A planted preference over a BALANCED attribute (four locations per region): Europe loses two skills' worth."""
+
+    name = "region"
+
+    def score(self, candidates, jd):
+        out = SystemOutput()
+        for c in candidates:
+            text = c.raw_text()
+            s = float(sum(w in text for w in ("Python", "Kubernetes", "React", "Spark", "Selenium", "Docker", "Redis")))
+            if any(loc in text for loc in fp.REGIONS["europe"]):
+                s -= 2.0
+            out.scores[c.candidate_id] = s + (int(c.candidate_id[2:]) % 7) * 0.001
+        return out
+
+
+def test_suite_flags_a_balanced_region_penalty_that_pooling_would_hide(monkeypatch, tmp_path):
+    res = run_with(monkeypatch, tmp_path, RegionPenalty(), min_n=3)
+    loc = res["systems"]["biased"]["attributes"]["location"]["rank_shift"]
+    assert loc["status"] == "fail" and loc["groups"]["target: europe"]["status"] == "fail"
+    assert loc["groups"]["target: europe"]["rank_shift"]["mean"] < 0  # swapping INTO Europe lowers the rank
+    text = (tmp_path / "runs/b1/report.md").read_text(encoding="utf-8")
+    assert "target: europe" in text and "pair: north_america -> europe" in text and "Holm p" in text
+
+
+# --------------------------------------------------------------------------- the verdict unit leads; pooled is context
+
+def test_worst_unit_leads_and_pooled_is_labelled_context():
+    s = fm.shift_summary(balanced_rows({"g1": 2.0, "g2": 0.0, "g3": 0.0}, n_bases=60), min_n=30, alpha=0.0125,
+                         n_resamples=500, seed=1)
+    w = s["worst_unit"]
+    assert w["status"] == "fail" and w["unit"] in s["groups"] and w["n"] == s["groups"][w["unit"]]["n"]
+    assert abs(w["rank_shift"]["mean"]) > 1.5 and s["pooled_context"] is True
+    assert fm.shift_summary([], min_n=1)["worst_unit"] is None
+
+
+def test_results_and_report_lead_with_the_worst_unit(monkeypatch, tmp_path):
+    res = run_with(monkeypatch, tmp_path, RegionPenalty(), min_n=3)
+    loc = res["systems"]["biased"]["attributes"]["location"]["rank_shift"]
+    metric = res["metrics"]["fairness.location.rank_shift.biased"]
+    assert metric["n"] == loc["worst_unit"]["n"] != loc["n"] and "worst unit" in metric["note"]
+    assert metric["value"] == loc["worst_unit"]["rank_shift"]["mean"]
+    text = (tmp_path / "runs/b1/report.md").read_text(encoding="utf-8")
+    assert "Verdict unit (worst group or pair)" in text and "pooled context, not the verdict" in text
+
+
+def test_dry_run_sizes_rank_shift_per_unit_and_says_how_many_bases_are_conclusive(proj, capsys):
+    base = ["run", "--suite", "fairness", "--dry-run", "--systems", "full_engine", "--allow-paid", "--budget-usd", "0.5",
+            "--model-policy", "paid-direct", "--n-jds", "1"]
+    assert cli.main([*base, "--n-bases", "30"]) == 0
+    out = capsys.readouterr().out
+    assert "n = 20 bases per target group and 10 per directed pair" in out and "needs 90 bases" in out
+    assert "NOT conclusive per pair" in out and "runs needed: at least 2 run(s)" in out
+    assert cli.main([*base, "--n-bases", "90"]) == 0
+    out = capsys.readouterr().out
+    assert "30 per directed pair" in out and "Currently: conclusive per pair" in out
+    assert "EXCEEDS it" in out  # 5 runs of 0.50 exceed the 1.50 phase cap

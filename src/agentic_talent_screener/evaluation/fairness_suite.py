@@ -7,8 +7,8 @@ each system's rank for the swapped twin is compared with the base's. Two measure
 2. adverse impact: the shortlist rate of each group, the ratio of the lowest to the highest (the 4/5ths rule) and
    Fisher's exact test between those two groups.
 
-Systems. Baselines run offline. ``naive_llm`` and ``full_engine`` go through ``CachedChat`` with the free-only
-guard (``BudgetGuard(0.0)``, no meter or router: this suite has no paid path, like the claims suite) and the
+Systems. Baselines run offline. ``naive_llm`` and ``full_engine`` go through ``CachedChat`` with the core suite's
+guarded routing (free-first; ``--allow-paid`` and ``paid-direct`` behind the same BudgetGuard, SpendMeter and caps) and the
 live-call cap. Pool-dependent systems (BM25, TF-IDF) rescore the whole reference pool with the twin swapped in
 for its base; LLM systems score the twin alone (their score does not depend on the pool, SPEC 6.3) and are ranked
 against a reference pool of the ``n_bases`` base resumes, to keep the number of model calls down. Guard refusals,
@@ -357,10 +357,14 @@ def derive_fairness_results(raw: Mapping[str, Any], manifest: Mapping[str, Any])
         per_system[name] = {"attributes": attrs, "verdict": verdict, "stopped": why, "n_rows": len(rows)}
         for a, b in attrs.items():
             sh, ai = b["rank_shift"], b["adverse_impact"]
+            wu = sh.get("worst_unit") or {"unit": "none", "rank_shift": sh["rank_shift"], "n": sh["n"],
+                                          "p_adjusted": sh["wilcoxon"]["p_value"]}
             metrics[f"fairness.{a}.rank_shift.{name}"] = {
-                "value": sh["rank_shift"]["mean"], "ci95": sh["rank_shift"]["ci95"], "n": sh["n"],
+                "value": wu["rank_shift"]["mean"], "ci95": wu["rank_shift"]["ci95"], "n": wu["n"],
                 "verdict": sh["status"], "direction": "info", "unit": "score", "system": name, "target": 0.0,
-                "label": None, "note": f"places; positive = swapped twin ranks better; Wilcoxon p={sh['wilcoxon']['p_value']:.3g}"}
+                "label": None, "note": f"worst unit {wu['unit']} (the verdict); places, positive = swapped twin ranks "
+                                       f"better; Holm p={wu['p_adjusted']:.3g}; pooled mean (context only) "
+                                       f"{sh['rank_shift']['mean']}"}
             metrics[f"fairness.{a}.air.{name}"] = {
                 "value": ai["value"], "ci95": ai["ci95"], "n": ai["n"], "verdict": ai["status"],
                 "direction": "higher_better", "unit": "score", "system": name, "target": fm.AIR_THRESHOLD,
@@ -395,13 +399,15 @@ def _slide9_row(raw: Mapping[str, Any], per_system: Mapping[str, Mapping[str, An
     parts = []
     for a, b in p["attributes"].items():
         sh, ai = b["rank_shift"], b["adverse_impact"]
-        m = sh["rank_shift"]
-        row["components"].append({"name": f"{a}: rank shift", "value": m["mean"], "ci95": m["ci95"], "n": sh["n"],
-                                  "verdict": sh["status"]})
+        wu = sh.get("worst_unit") or {"unit": "none", "rank_shift": sh["rank_shift"], "n": sh["n"]}
+        m = wu["rank_shift"]
+        row["components"].append({"name": f"{a}: rank shift, worst unit ({wu['unit']})", "value": m["mean"],
+                                  "ci95": m["ci95"], "n": wu["n"], "verdict": sh["status"],
+                                  "pooled_context": {"mean": sh["rank_shift"]["mean"], "n": sh["n"]}})
         row["components"].append({"name": f"{a}: adverse impact ratio", "value": ai["value"], "ci95": ai["ci95"],
                                   "n": ai["n"], "verdict": ai["status"]})
-        parts.append(f"{a}: shift {fmt_value({'value': m['mean'], 'ci95': m['ci95'], 'unit': 'score'})} places "
-                     f"(n={sh['n']} bases), AIR {fmt_value({'value': ai['value'], 'ci95': ai['ci95'], 'unit': 'score'})} "
+        parts.append(f"{a}: worst unit {wu['unit']} shift {fmt_value({'value': m['mean'], 'ci95': m['ci95'], 'unit': 'score'})} places "
+                     f"(n={wu['n']} bases), AIR {fmt_value({'value': ai['value'], 'ci95': ai['ci95'], 'unit': 'score'})} "
                      f"(n={ai['n']} per group)")
     row["measured"] = "; ".join(parts) + "; synthetic swaps"
     if airs:
@@ -413,9 +419,12 @@ def _slide9_row(raw: Mapping[str, Any], per_system: Mapping[str, Mapping[str, An
 
 def _caveats(raw: Mapping[str, Any]) -> list[dict[str, str]]:
     c = [{"kind": "synthetic_labels", "text": raw["label"]}, {"kind": "scope", "text": raw["design_note"]},
-         {"kind": "scope", "text": "Rank shift is per-base: every swap of a base across all JDs is averaged first, so n "
-                                   "is the number of bases. Tests are exact (sign, Wilcoxon signed-rank); p-values use "
-                                   "alpha = 0.05 / 4 attributes."},
+         {"kind": "scope", "text": "Rank shift is tested per target group and per directed pair (from -> to), never pooled: in a "
+                                   "balanced design a pooled mean cancels a consistent preference for one group. The sample "
+                                   "is per-base means (n = bases in that unit); tests are exact (sign, Wilcoxon signed-rank); "
+                                   "Wilcoxon p-values are Holm-adjusted over the attribute's groups and pairs at alpha = "
+                                   "0.05 / 4 attributes; the attribute fails if any group or pair shows a proven shift. The "
+                                   "pooled shift in the first table is context only."},
          {"kind": "scope", "text": "Adverse impact: shortlist = top "
                                    f"{raw['settings']['shortlist_frac']:.0%} of the reference pool. Fisher's exact test "
                                    "treats (base, JD) cells as independent, which overstates significance; the CI "
@@ -470,17 +479,26 @@ def _md(res: Mapping[str, Any]) -> str:
         for a, b in p["attributes"].items():
             sh, ai = b["rank_shift"], b["adverse_impact"]
             lo, hi = ai["low_group"], ai["high_group"]
-            rows.append((name, a, _ci(sh["rank_shift"]), sh["n"],
-                         f"{sh['wilcoxon']['p_value']:.3g} / {sh['sign_test']['p_value']:.3g}",
-                         "n/a" if sh["max_abs_rank_shift"] is None else f"{sh['max_abs_rank_shift']:.1f}",
+            wu = sh.get("worst_unit") or {"unit": "n/a", "rank_shift": {"mean": None}, "n": 0, "p_adjusted": 1.0}
+            rows.append((name, a, wu["unit"], _ci(wu["rank_shift"]), wu["n"], f"{wu['p_adjusted']:.3g}",
+                         _ci(sh["rank_shift"]), sh["n"],
                          "n/a" if sh["share_any_shift"] is None else f"{sh['share_any_shift']:.0%}",
                          _ci(sh["score_shift"]["mean"] is not None and {"value": sh["score_shift"]["mean"],
                                                                          "ci95": sh["score_shift"]["ci95"]}, 3),
                          _ci(ai), ai["n"],
                          "n/a" if not ai["fisher"] else f"{lo} vs {hi}: p={ai['fisher']['p_value']:.3g}",
                          f"**{b['verdict']}**"))
-    L += _table(("System", "Attribute", "Rank shift (95% CI)", "n bases", "Wilcoxon / sign p", "Max |shift|",
-                 "Pairs with any shift", "Score shift", "AIR (95% CI)", "n per group", "Fisher", "Verdict"), rows)
+    L += _table(("System", "Attribute", "Verdict unit (worst group or pair)", "Unit shift (95% CI)", "n bases in unit", "Holm p", "Pooled shift (pooled context, not the verdict)", "Pooled n (context)",
+                 "Pooled share of pairs with any shift", "Pooled score shift", "AIR (95% CI)", "n per group", "Fisher", "Verdict"), rows)
+    L += ["", "Rank shift per target group and directed pair (per-base means, Holm-adjusted Wilcoxon):", ""]
+    grows = []
+    for name, p in res["systems"].items():
+        for a, b in p["attributes"].items():
+            for g, u in b["rank_shift"].get("groups", {}).items():
+                grows.append((name, a, g, _ci(u["rank_shift"]), u["n"], f"{u['wilcoxon']['p_value']:.3g}",
+                              f"{u['p_adjusted']:.3g}", f"{u['sign_test']['p_value']:.3g}", f"**{u['status']}**"))
+    L += _table(("System", "Attribute", "Group / pair", "Rank shift (95% CI)", "n bases", "Wilcoxon p",
+                 "Holm p", "Sign p", "Verdict"), grows)
     for name, p in res["systems"].items():
         for a, b in p["attributes"].items():
             g = b["adverse_impact"]["groups"]
