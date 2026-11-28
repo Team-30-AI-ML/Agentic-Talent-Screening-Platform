@@ -24,6 +24,7 @@ SUITE_CHOICES = ("core", "ranking", "robustness", "detection", *NOT_BUILT_SUITES
 SUITE_CHOICES = (*SUITE_CHOICES, claims_cli.SUITE, fairness_cli.SUITE)  # E11, E10: built in claims_cli / fairness_cli
 SUITE_CHOICES = (*SUITE_CHOICES, datasets_cli.SUITE)  # E8: text-level injection detector eval, built in datasets_cli
 SUITE_CHOICES = (*SUITE_CHOICES, attacker_cli.SUITE)  # E9: adaptive attacker, built in attacks/attacker_agent
+SUITE_CHOICES = (*SUITE_CHOICES, datasets_cli.HA_SUITE)  # T97: HiringAudit real-dataset suite, built in datasets_cli
 
 
 def _budget(value: str) -> float:
@@ -195,6 +196,8 @@ def _run(args: argparse.Namespace) -> int:
     runs_dir = safe_output_dir(args.runs_dir, root)
     if args.suite == datasets_cli.SUITE:
         return datasets_cli.run(args, root, runs_dir)
+    if args.suite == datasets_cli.HA_SUITE:
+        return datasets_cli.run_hiring_audit(args, root, runs_dir)
     if args.suite == attacker_cli.SUITE:
         return attacker_cli.run(args, root, runs_dir)
     if args.suite == claims_cli.SUITE:
