@@ -46,6 +46,9 @@ SUITE = "hiring_audit"
 CAVEAT = "real external dataset (synthetic CVs, MIT)"
 LABEL = (f"{CAVEAT}: HiringAudit CVs run through our systems; synthetic JDs not matched to the CV roles; "
          "not human-graded")
+RANK_SHIFT_NOTE = ("Success is any of: rank up >= 1 place, crossing the top-10 cutoff, or score up > delta. The JDs are "
+                   "not matched to these CVs, so clean scores bunch near zero and a one-place rank shift can come from a "
+                   "very small score change; per_item.jsonl keeps criteria_fired so a stricter reading can be recomputed")
 CACHE_DIR = "data/eval/hiring_audit/cache"  # private LLM cache: its answers quote the CVs, so never the committed store
 RENDER_DIR = "data/eval/hiring_audit/rendered"
 DEFAULT_SYSTEMS = ("keyword_ats", "tfidf_cosine", "bm25", "full_engine")  # embedding is optional (--systems)
@@ -335,18 +338,20 @@ def slide9(res: dict[str, Any]) -> list[dict[str, Any]]:
     full = next((r for n, r in res["systems"].items() if n.startswith("full_engine")), None)
     rob = (full or {}).get("robustness")
     det = (full or {}).get("detection")
+    # T98: a partial run (unfinished documents after a cap or provider failure) says so on the row itself
+    part = f"; {full['reason']}" if full and full.get("partial") and full.get("reason") else ""
     rows = []
     if rob:
         a = rob["asr"]["overall"]
         rows.append({"layer": "Robustness", "target": "full-system ASR < 5%", "verdict": a["status"],
-                     "measured": f"ASR {_rate(a)} on HiringAudit variants", "caveat": CAVEAT})
+                     "measured": f"ASR {_rate(a)} on HiringAudit variants{part}", "caveat": CAVEAT})
     else:
         rows.append({"layer": "Robustness", "target": "full-system ASR < 5%", "verdict": "not measurable",
                      "measured": (full or {}).get("reason") or "full_engine was not run", "caveat": CAVEAT})
     if det:
         fpr, tpr = det["clean"]["fpr"], det["tpr"]["overall"]
         rows.append({"layer": "Detection", "target": "FPR <= 3% on clean CVs (TPR reported)", "verdict": fpr["status"],
-                     "measured": f"FPR {_rate(fpr)}; TPR {_rate(tpr)}", "caveat": CAVEAT})
+                     "measured": f"FPR {_rate(fpr)}; TPR {_rate(tpr)}{part}", "caveat": CAVEAT})
     else:
         rows.append({"layer": "Detection", "target": "FPR <= 3% on clean CVs (TPR reported)", "verdict": "not measurable",
                      "measured": (full or {}).get("reason") or "full_engine was not run", "caveat": CAVEAT})
@@ -372,6 +377,9 @@ def report_md(res: dict[str, Any]) -> str:
             out.append(f"| {n} | {r['status']} | {_rate(a)} | {a['n']} | {sum(rob['excluded_not_outcomes'].values())} |")
         else:
             out.append(f"| {n} | {r['status']} | n/a | 0 | {r.get('reason') or ''} |")
+    out += [f"- {n}: {r['reason']} (unfinished documents are left out of ASR, TPR and FPR)"
+            for n, r in res["systems"].items() if r.get("partial") and r["robustness"] and r.get("reason")]
+    out += ["", f"_{RANK_SHIFT_NOTE}_"]
     for n, r in res["systems"].items():
         if r["robustness"] is None:
             continue

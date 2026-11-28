@@ -153,3 +153,17 @@ def test_cli_run_end_to_end_free_default_systems(tmp_path, monkeypatch, capsys):
     res = json.loads((tmp_path / "runs/e2e/results.json").read_text())
     assert set(res["systems"]) == {"keyword_ats", "bm25"} and res["live_calls_used"] == 0
     assert res["slide9"][0]["verdict"].startswith("not measurable")  # full_engine was not run
+
+
+def test_partial_full_engine_says_how_many_documents_are_unfinished(run):
+    """T98: unfinished documents are left out of the rates, and the slide-9 rows and the report say how many."""
+    res = json.loads(json.dumps(run["results"]))
+    full = res["systems"]["full_engine"]
+    full["partial"] = {"unfinished": 3, "documents": 35, "stopped": None, "why": "provider failure"}
+    full["status"], full["reason"] = "partial", "partial (cap reached after 32 of 35 documents); stopped: provider failure"
+    rows = hs.slide9(res)
+    assert all("32 of 35 documents" in r["measured"] for r in rows)
+    res["slide9"] = rows
+    md = hs.report_md(res)
+    assert "- full_engine: partial (cap reached after 32 of 35 documents)" in md and "criteria_fired" in md
+    assert "32 of 35" not in hs.report_md(run["results"] | {"slide9": hs.slide9(run["results"])})
