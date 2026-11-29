@@ -27,6 +27,8 @@ export function actionReason(code: string | null | undefined) {
     L2_AUTOMATIC_RETRIES_EXHAUSTED: "Resume extraction could not complete after automatic retries. Retry intake or request a replacement.",
     INPUT_CHANGED: "The candidate input changed during scoring.",
     SCORING_FAILED: "Matching or scoring could not finish for this candidate.",
+    SCORING_HISTORY_EXISTS: "This resume cannot be deleted after it enters a scoring run.",
+    RESUME_PROCESSING: "Wait for resume processing to finish before deleting it.",
   };
   return code ? reasons[code.toUpperCase()] ?? humanize(code) : "";
 }

@@ -43,6 +43,27 @@ def require(row: sqlite3.Row | None) -> sqlite3.Row:
     return row
 
 
+def delete_job_data(db: sqlite3.Connection, job_id: str) -> None:
+    """Delete one job and every row scoped to it, including its audit history."""
+    for table in ("requirement_drafts", "intake_attempts", "scoring_runs"):
+        if db.execute(f"SELECT 1 FROM {table} WHERE job_id = ? AND state = 'running' LIMIT 1", (job_id,)).fetchone():
+            raise WorkflowError(409, "JOB_PROCESSING", "Wait for active job processing to finish before deleting it.")
+    db.execute("PRAGMA defer_foreign_keys = ON")
+    tables = db.execute(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
+    ).fetchall()
+    for row in tables:
+        table = row["name"]
+        if table == "jobs":
+            continue
+        columns = {column["name"] for column in db.execute(f'PRAGMA table_info("{table}")')}
+        if "job_id" in columns:
+            db.execute(f'DELETE FROM "{table}" WHERE job_id = ?', (job_id,))
+    deleted = db.execute("DELETE FROM jobs WHERE job_id = ?", (job_id,)).rowcount
+    if deleted != 1:
+        raise WorkflowError(404, "NOT_FOUND", "Resource not found.")
+
+
 def expect_revision(actual: str, expected: str) -> None:
     if actual != expected:
         raise WorkflowError(409, "STALE_REVISION", "Reload and confirm the current revision.")

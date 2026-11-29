@@ -90,10 +90,16 @@ def action(allowed: bool, reason: str = "ACTION_UNAVAILABLE") -> dict:
     return {"allowed": bool(allowed), "reason_code": None if allowed else reason}
 
 
-def candidate_view(db, job_id, candidate_id, *, can_review: bool = True, can_upload: bool = True) -> dict:
+def candidate_view(
+    db, job_id, candidate_id, *, can_review: bool = True, can_upload: bool = True, can_delete: bool = True,
+) -> dict:
     candidate = candidate_row(db, job_id, candidate_id)
     attempt = attempt_row(db, job_id, candidate_id, candidate["current_attempt_id"])
     status, usable, disposition = eligibility(db, attempt)
+    has_scoring_history = db.execute(
+        "SELECT 1 FROM scoring_run_candidates WHERE (job_id, candidate_id) = (?, ?) LIMIT 1",
+        (job_id, candidate_id),
+    ).fetchone() is not None
     open_request = db.execute(
         "SELECT request_id FROM replacement_requests WHERE job_id = ? AND candidate_id = ? AND state = 'open'",
         (job_id, candidate_id),
@@ -109,6 +115,11 @@ def candidate_view(db, job_id, candidate_id, *, can_review: bool = True, can_upl
             "retry": action(can_upload and held and not usable and attempt["retryable"], "INTAKE_NOT_RETRYABLE"),
             "request_replacement": action(can_upload and not open_request
                                           and (status == "quarantined" or (held and not usable))),
+            "delete_resume": action(
+                can_delete and attempt["state"] != "running" and not has_scoring_history,
+                "RESUME_PROCESSING" if attempt["state"] == "running"
+                else "SCORING_HISTORY_EXISTS" if has_scoring_history else "PERMISSION_REQUIRED",
+            ),
         },
     }
 
@@ -119,6 +130,58 @@ def queue_attempt(db, job_id, candidate_id, attempt_id, document_id, actor, kind
         trigger_kind, requested_by, state, stage, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'queued', 'queued', ?)""",
         (job_id, candidate_id, attempt_id, document_id, prior, kind, actor, utc_now()),
     )
+
+
+def delete_candidates(db, job_id, actor, candidate_ids: list[str]) -> dict:
+    placeholders = ",".join("?" for _ in candidate_ids)
+    for candidate_id in candidate_ids:
+        require(db.execute(
+            "SELECT candidate_id FROM candidates WHERE (job_id, candidate_id) = (?, ?)",
+            (job_id, candidate_id),
+        ).fetchone())
+
+    if db.execute(
+        f"SELECT 1 FROM scoring_run_candidates WHERE job_id = ? AND candidate_id IN ({placeholders}) LIMIT 1",
+        (job_id, *candidate_ids),
+    ).fetchone():
+        raise WorkflowError(
+            409, "SCORING_HISTORY_EXISTS",
+            "A resume cannot be deleted after it enters a scoring run. Delete the job to remove its full history.",
+        )
+    if db.execute(
+        f"""SELECT 1 FROM intake_attempts WHERE job_id = ? AND candidate_id IN ({placeholders})
+        AND state = 'running' LIMIT 1""",
+        (job_id, *candidate_ids),
+    ).fetchone():
+        raise WorkflowError(409, "RESUME_PROCESSING", "Wait for resume processing to finish before deleting it.")
+
+    batch_ids = {
+        row["batch_id"] for row in db.execute(
+            f"SELECT DISTINCT batch_id FROM resume_documents WHERE job_id = ? AND candidate_id IN ({placeholders})",
+            (job_id, *candidate_ids),
+        )
+    }
+    db.execute("PRAGMA defer_foreign_keys = ON")
+    tables = db.execute(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
+    ).fetchall()
+    for row in tables:
+        table = row["name"]
+        columns = {column["name"] for column in db.execute(f'PRAGMA table_info("{table}")')}
+        if {"job_id", "candidate_id"} <= columns:
+            db.execute(
+                f'DELETE FROM "{table}" WHERE job_id = ? AND candidate_id IN ({placeholders})',
+                (job_id, *candidate_ids),
+            )
+
+    for batch_id in batch_ids:
+        db.execute(
+            """DELETE FROM resume_batches WHERE (job_id, batch_id) = (?, ?)
+            AND NOT EXISTS (SELECT 1 FROM resume_documents WHERE (job_id, batch_id) = (?, ?))""",
+            (job_id, batch_id, job_id, batch_id),
+        )
+    audit(db, job_id, actor, "resumes_deleted", {"candidate_ids": candidate_ids}, {"count": len(candidate_ids)})
+    return {"job_id": job_id, "deleted_candidate_ids": candidate_ids, "deleted_count": len(candidate_ids)}
 
 
 def upload_batch(db, job_id, actor, version, files, replacement_id=None) -> dict:

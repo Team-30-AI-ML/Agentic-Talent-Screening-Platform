@@ -256,6 +256,127 @@ def test_workflow_preserves_ranking_and_shortlist_history(clients):
     assert get(client, new_rank)["profile_version"] == 1
 
 
+def test_delete_job_is_owner_only_and_removes_only_that_jobs_data(clients):
+    client, store, _ = clients
+    job, draft = create(client, store)
+    job_id = job.rsplit("/", 1)[-1]
+    approve(client, job, acknowledged(client, job, draft))
+    upload(client, job, "clean")
+    assert run_once(store)
+    run_location = score(client, job)
+    assert run_once(store)
+    assert get(client, run_location)["status"] == "completed"
+
+    with store.transaction(write=True) as db:
+        db.execute("INSERT INTO actors VALUES ('other', 'workflow_bearer', 'other', NULL)")
+        db.execute("INSERT INTO job_permissions VALUES (?, 'other', 'read')", (job_id,))
+
+    other = TestClient(client.app, headers={"Authorization": "Bearer fixture-other"})
+    denied = other.delete(job)
+    assert denied.status_code == 403
+    assert get(other, job)["job_id"] == job_id
+
+    deleted = client.delete(job)
+    assert deleted.status_code == 200
+    assert deleted.json() == {"job_id": job_id, "deleted": True}
+    assert client.get(job).status_code == 404
+
+    with store.transaction() as db:
+        tables = db.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
+        ).fetchall()
+        for row in tables:
+            table = row["name"]
+            columns = {column["name"] for column in db.execute(f'PRAGMA table_info("{table}")')}
+            if "job_id" in columns:
+                assert db.execute(f'SELECT 1 FROM "{table}" WHERE job_id = ? LIMIT 1', (job_id,)).fetchone() is None
+
+
+def test_job_delete_waits_for_running_intake(clients):
+    client, store, _ = clients
+    job, draft = create(client, store)
+    approve(client, job, acknowledged(client, job, draft))
+    upload(client, job, "clean")
+    assert claim(store) is not None
+
+    denied = client.delete(job)
+    assert denied.status_code == 409
+    assert denied.json()["code"] == "JOB_PROCESSING"
+    assert get(client, job)["job_id"] == job.rsplit("/", 1)[-1]
+
+
+def test_delete_resumes_singly_and_in_bulk_before_scoring(clients):
+    client, store, _ = clients
+    job, draft = create(client, store)
+    approve(client, job, acknowledged(client, job, draft))
+    batch = upload(client, job, "clean", "hold", "clean")
+    for _ in batch.json()["files"]:
+        assert run_once(store)
+    candidate_ids = [row["candidate_id"] for row in batch.json()["files"]]
+
+    single = client.request("DELETE", f"{job}/candidates", json={"candidate_ids": [candidate_ids[0]]})
+    assert single.status_code == 200, single.text
+    assert single.json()["deleted_candidate_ids"] == [candidate_ids[0]]
+    bulk = client.request("DELETE", f"{job}/candidates", json={"candidate_ids": candidate_ids[1:]})
+    assert bulk.status_code == 200, bulk.text
+    assert bulk.json()["deleted_count"] == 2
+    assert get(client, f"{job}/candidates")["items"] == []
+    assert get(client, f"{job}/resume-batches")["items"] == []
+
+    with store.transaction() as db:
+        for table_row in db.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
+        ):
+            table = table_row["name"]
+            columns = {column["name"] for column in db.execute(f'PRAGMA table_info("{table}")')}
+            if {"job_id", "candidate_id"} <= columns:
+                for candidate_id in candidate_ids:
+                    assert db.execute(
+                        f'SELECT 1 FROM "{table}" WHERE (job_id, candidate_id) = (?, ?) LIMIT 1',
+                        (job.rsplit("/", 1)[-1], candidate_id),
+                    ).fetchone() is None
+
+
+def test_cannot_delete_resume_after_it_enters_scoring_history(clients):
+    client, store, _ = clients
+    job, draft = create(client, store)
+    approve(client, job, acknowledged(client, job, draft))
+    batch = upload(client, job, "clean")
+    assert run_once(store)
+    candidate_id = batch.json()["files"][0]["candidate_id"]
+    run_location = score(client, job)
+    assert run_once(store)
+    assert get(client, run_location)["status"] == "completed"
+
+    denied = client.request("DELETE", f"{job}/candidates", json={"candidate_ids": [candidate_id]})
+    assert denied.status_code == 409
+    assert denied.json()["code"] == "SCORING_HISTORY_EXISTS"
+    assert get(client, f"{job}/candidates/{candidate_id}")["candidate_id"] == candidate_id
+
+
+def test_resume_delete_requires_upload_access_and_waits_for_intake(clients):
+    client, store, _ = clients
+    job, draft = create(client, store)
+    approve(client, job, acknowledged(client, job, draft))
+    batch = upload(client, job, "clean")
+    candidate_id = batch.json()["files"][0]["candidate_id"]
+    job_id = job.rsplit("/", 1)[-1]
+    with store.transaction(write=True) as db:
+        db.execute("INSERT INTO actors VALUES ('other', 'workflow_bearer', 'other', NULL)")
+        db.execute("INSERT INTO job_permissions VALUES (?, 'other', 'read')", (job_id,))
+
+    other = TestClient(client.app, headers={"Authorization": "Bearer fixture-other"})
+    denied = other.request("DELETE", f"{job}/candidates", json={"candidate_ids": [candidate_id]})
+    assert denied.status_code == 403
+    assert get(client, f"{job}/candidates/{candidate_id}")["candidate_id"] == candidate_id
+
+    assert claim(store) is not None
+    blocked = client.request("DELETE", f"{job}/candidates", json={"candidate_ids": [candidate_id]})
+    assert blocked.status_code == 409
+    assert blocked.json()["code"] == "RESUME_PROCESSING"
+    assert get(client, f"{job}/candidates/{candidate_id}")["candidate_id"] == candidate_id
+
+
 @pytest.mark.parametrize("gate_floor", [0.5, 1.0])
 def test_duration_changes_mandatory_coverage_and_ranking_evidence(clients, monkeypatch, gate_floor):
     # With a floor of 1 the scores tie and mandatory coverage still decides the order.
