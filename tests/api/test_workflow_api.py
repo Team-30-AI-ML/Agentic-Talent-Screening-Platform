@@ -257,8 +257,14 @@ def test_workflow_preserves_ranking_and_shortlist_history(clients):
 
 def test_delete_job_is_owner_only_and_removes_only_that_jobs_data(clients):
     client, store, _ = clients
-    job, _ = create(client, store)
+    job, draft = create(client, store)
     job_id = job.rsplit("/", 1)[-1]
+    approve(client, job, acknowledged(client, job, draft))
+    upload(client, job, "clean")
+    assert run_once(store)
+    run_location = score(client, job)
+    assert run_once(store)
+    assert get(client, run_location)["status"] == "completed"
 
     with store.transaction(write=True) as db:
         db.execute("INSERT INTO actors VALUES ('other', 'workflow_bearer', 'other', NULL)")
