@@ -40,6 +40,7 @@ VERIFIED = ("verified", "verified-with-note")
 MAX_ATTEMPTS = 4
 PAGE = 100  # datasets-server serves at most 100 rows per request
 PAGE_DELAY_S = 0.3
+MAX_ROWS = 100_000  # row cap for an hf_rows file whose card gives no expected_rows
 RETRY_STATUS = (408, 425, 429, 500, 502, 503, 504)
 CHUNK = 1 << 20
 
@@ -164,31 +165,50 @@ def download(url: str, dest: Path, *, max_bytes: int, timeout: float = 60.0,
 
 def fetch_rows(file_spec: dict[str, Any], dest: Path, *, timeout: float = 60.0,
                sleep: Callable[[float], None] = time.sleep) -> dict[str, Any]:
-    """Page the Hugging Face datasets-server rows API into a ``{"text", "label"}`` JSONL file."""
+    """Page the Hugging Face datasets-server rows API into a ``{"text", "label"}`` JSONL file.
+
+    Bounded in total, not only per page: ``max_bytes`` caps the bytes read across all pages (and the file written),
+    and the row count is capped by the card's ``expected_rows`` (``MAX_ROWS`` when the card gives none). A server
+    that reports, or sends, more than the card permits is refused at once, before anything is written."""
+    name, max_bytes = file_spec["name"], int(file_spec["max_bytes"])
+    expected = file_spec.get("expected_rows")
+    row_cap = int(expected) if expected is not None else MAX_ROWS
     rows: list[dict[str, Any]] = []
     total = None
     offset = 0
+    read_bytes = 0
     while total is None or offset < total:
         url = f"{file_spec['url']}&offset={offset}&length={PAGE}"
         resp = _open(url, timeout, sleep)
         try:
-            payload = json.loads(resp.read(file_spec["max_bytes"] + 1).decode("utf-8"))
+            raw = resp.read(max_bytes - read_bytes + 1)
         finally:
             resp.close()
+        read_bytes += len(raw)
+        if read_bytes > max_bytes:
+            raise FetchError(f"{name}: exceeded the {max_bytes} byte cap after {len(rows)} rows")
+        payload = json.loads(raw.decode("utf-8"))
         total = int(payload["num_rows_total"])
+        if expected is not None and total != expected:
+            raise FetchError(f"{name}: the server reports {total} rows, the card expects {expected}")
+        if total > row_cap:
+            raise FetchError(f"{name}: the server reports {total} rows, above the {row_cap} row cap")
         batch = payload.get("rows") or []
         if not batch:
             raise FetchError(f"{url}: empty page before {total} rows")
+        if len(rows) + len(batch) > row_cap:
+            raise FetchError(f"{name}: more than {row_cap} rows sent, above the card's cap")
         for item in batch:
             row = item["row"]
             rows.append({"text": row["text"], "label": int(row["label"])})
         offset += len(batch)
         sleep(PAGE_DELAY_S)
-    expected = file_spec.get("expected_rows")
     if expected is not None and len(rows) != expected:
-        raise FetchError(f"{file_spec['name']}: got {len(rows)} rows, the card expects {expected}")
-    dest.parent.mkdir(parents=True, exist_ok=True)
+        raise FetchError(f"{name}: got {len(rows)} rows, the card expects {expected}")
     body = "".join(json.dumps(r, ensure_ascii=False, sort_keys=True) + "\n" for r in rows).encode("utf-8")
+    if len(body) > max_bytes:
+        raise FetchError(f"{name}: the {len(body)} byte file exceeds the {max_bytes} byte cap")
+    dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_bytes(body)
     return {"sha256": hashlib.sha256(body).hexdigest(), "bytes": len(body), "url": file_spec["url"], "rows": len(rows)}
 

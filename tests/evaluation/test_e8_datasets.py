@@ -179,6 +179,40 @@ def test_fetch_rows_pages_and_checks_count(tmp_path, opener):
         fetch.fetch_rows(spec, tmp_path / "u.jsonl", sleep=lambda s: None)
 
 
+ROWS_URL = "https://datasets-server.huggingface.co/rows?dataset=a%2Fb&config=default&split=t"
+ROW = {"text": "a", "label": 0}
+
+
+def test_fetch_rows_refuses_a_server_reporting_more_rows_than_the_card_permits(tmp_path, opener):
+    """Review (PR #15): paging must be bounded in total. A huge num_rows_total is refused on the first page."""
+    spec = {"name": "t.jsonl", "url": ROWS_URL, "max_bytes": 100000, "expected_rows": 3}
+    op = opener([FakeResp(rows_payload([ROW] * 2, 10_000_000))] + [FakeResp(rows_payload([ROW] * 2, 10_000_000))] * 5)
+    with pytest.raises(fetch.FetchError, match="reports 10000000 rows"):
+        fetch.fetch_rows(spec, tmp_path / "t.jsonl", sleep=lambda s: None)
+    assert len(op.requests) == 1 and not (tmp_path / "t.jsonl").exists()
+
+
+def test_fetch_rows_caps_rows_without_expected_rows_and_when_pages_overflow(tmp_path, opener, monkeypatch):
+    monkeypatch.setattr(fetch, "MAX_ROWS", 3)
+    spec = {"name": "t.jsonl", "url": ROWS_URL, "max_bytes": 100000}
+    opener([FakeResp(rows_payload([ROW], 50))])
+    with pytest.raises(fetch.FetchError, match="above the 3 row cap"):
+        fetch.fetch_rows(spec, tmp_path / "t.jsonl", sleep=lambda s: None)
+    op = opener([FakeResp(rows_payload([ROW] * 2, 3)), FakeResp(rows_payload([ROW] * 2, 3))])  # sends 4 of "3"
+    with pytest.raises(fetch.FetchError, match="more than 3 rows"):
+        fetch.fetch_rows(spec, tmp_path / "t.jsonl", sleep=lambda s: None)
+    assert len(op.requests) == 2 and not (tmp_path / "t.jsonl").exists()
+
+
+def test_fetch_rows_byte_cap_is_cumulative_across_pages(tmp_path, opener):
+    page = rows_payload([ROW] * 2, 6)
+    spec = {"name": "t.jsonl", "url": ROWS_URL, "max_bytes": len(page) * 2 + 10, "expected_rows": 6}
+    op = opener([FakeResp(page), FakeResp(page), FakeResp(page)])  # each page fits; three together do not
+    with pytest.raises(fetch.FetchError, match="byte cap after 4 rows"):
+        fetch.fetch_rows(spec, tmp_path / "t.jsonl", sleep=lambda s: None)
+    assert len(op.requests) == 3 and not (tmp_path / "t.jsonl").exists()
+
+
 def test_fetch_writes_runtime_card_and_refuses_unverified(tmp_path, opener, monkeypatch):
     opener([FakeResp(b"zipbytes", {"Content-Length": "8"})])
     card = fetch.fetch("onet", tmp_path, sleep=lambda s: None, now=lambda: __import__("datetime").datetime(2026, 1, 2, 3, 4, 5))
