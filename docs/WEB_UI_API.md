@@ -14,7 +14,7 @@ The initial deployment uses server-configured bearer tokens mapped to HR actors.
 |---|---|
 | `GET /api/v1/jobs` | List accessible jobs with their title, draft state, and active profile version. |
 | `POST /api/v1/jobs` | Multipart `file`: one UTF-8 TXT or text-based PDF job description (JD), up to 10 MiB. `202` → job summary; `Location` points to `J/requirement-draft` for progress. |
-| `DELETE J` | Owner only. Permanently deletes the job and all job-scoped data, including resumes, workflow history, rankings, shortlists, audit events, and idempotency records. Returns `200` with `{job_id, deleted: true}`. |
+| `DELETE J` | Owner only. Permanently deletes the job and all job-scoped data, including resumes, workflow history, rankings, shortlists, audit events, and idempotency records. Returns `200` with `{job_id, deleted: true}`. Returns `409` while a workflow task is running. |
 | `GET J` | Get the workspace summary and references needed to open or refresh its tabs. |
 
 The workspace returns `job_id`, `role_title` (from the active profile or, before approval, the draft), `draft` (status and link), `active_profile` (`profile_id` and `version`, or `null`), `latest_scoring_run_id`, `current_ranking_id`, `latest_ranking_id`, `current_proposal_id`, and `last_approved_shortlist_id`. Unavailable fields are `null`. Action availability is keyed by action name, with `{allowed, reason_code}` for each action; for example, `upload_resumes` is disabled with `REQUIREMENTS_NOT_APPROVED` before v1. `delete_job` is available only to the owner. Mutations enforce the same checks.

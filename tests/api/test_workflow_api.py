@@ -291,6 +291,19 @@ def test_delete_job_is_owner_only_and_removes_only_that_jobs_data(clients):
                 assert db.execute(f'SELECT 1 FROM "{table}" WHERE job_id = ? LIMIT 1', (job_id,)).fetchone() is None
 
 
+def test_job_delete_waits_for_running_intake(clients):
+    client, store, _ = clients
+    job, draft = create(client, store)
+    approve(client, job, acknowledged(client, job, draft))
+    upload(client, job, "clean")
+    assert claim(store) is not None
+
+    denied = client.delete(job)
+    assert denied.status_code == 409
+    assert denied.json()["code"] == "JOB_PROCESSING"
+    assert get(client, job)["job_id"] == job.rsplit("/", 1)[-1]
+
+
 def test_delete_resumes_singly_and_in_bulk_before_scoring(clients):
     client, store, _ = clients
     job, draft = create(client, store)
