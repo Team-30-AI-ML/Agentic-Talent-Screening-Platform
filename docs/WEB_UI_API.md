@@ -58,7 +58,7 @@ Drafting never approves the profile. Inferred and model-suggested criteria start
 | `POST J/candidates/{candidate_id}/intake-retries` | `{expected_revision, attempt_id}`. `202` → new attempt on the same file and blind ID, only for a retryable hold without a usable profile. Poll the candidate, which references the new attempt. |
 | `POST J/candidates/{candidate_id}/replacement-requests` | `{expected_revision, attempt_id}`. `201` → open replacement request ID for a quarantined file or a hold without a usable profile. Reuse that ID when uploading a replacement. |
 
-`processing` rows expose `stage: queued | document_safety | injection_detection | extraction | evidence_verification` as work advances. Terminal UI states map to intake as follows:
+`processing` rows expose `stage: queued | document_safety | injection_detection | extraction | evidence_verification` as work advances. A transient L2 unavailable, invalid-JSON, or schema-invalid response is automatically requeued up to three times one minute apart; it remains a normal `processing` row at `queued` while waiting, with no new client fields. Terminal UI states map to intake as follows:
 
 | API status | Conditions |
 |---|---|
@@ -71,6 +71,8 @@ Upload limits are 32 files, 10 MiB per file, and 32 MiB of file data per batch. 
 The audit packet identifies the blind candidate, attempt, document hash, intake outcome and stopping layer, overall risk, finding category/layer/risk, cited span IDs and page/location, and whether content was excluded. Include relevant model/schema versions and safe failure summaries. Findings without a retained span have no excerpt link.
 
 The same authorized HR user who uploaded the file may clear its hold. Both dispositions apply to the current held attempt and record actor, reason, and timestamp. Clearance additionally requires a usable Verified Profile and changes only eligibility; it leaves the facts, exclusions, and flags intact. A retry or replacement creates a fresh attempt on the same blind candidate ID without inheriting clearance. A replacement upload consumes an open request for the current attempt once. Original attempts and review records remain attributable. The replacement request records that a file is needed; no candidate notification channel is assumed.
+
+An automatic L2 retry budget exhaustion is held as `L2_AUTOMATIC_RETRIES_EXHAUSTED`, with the existing same-file retry and replacement actions available.
 
 ## 4. Score and review rankings
 
