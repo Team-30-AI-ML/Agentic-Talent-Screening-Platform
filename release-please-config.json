@@ -1,0 +1,13 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "bootstrap-sha": "579eb0c8dffd017509c1e5a485235ce0a0be0c69",
+  "include-component-in-tag": false,
+  "bump-minor-pre-major": true,
+  "packages": {
+    ".": {
+      "release-type": "python",
+      "package-name": "agentic-talent-screener",
+      "changelog-path": "CHANGELOG.md"
+    }
+  }
+}

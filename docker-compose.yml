@@ -1,0 +1,21 @@
+# Run the released platform locally:   docker compose up        -> http://localhost:8000
+# Build from this checkout instead:     docker compose up --build
+# Pin a release:                        ATS_VERSION=0.2.0 docker compose up
+# Settings come from .env (git-ignored): OPENROUTER_API_KEY, ATS_WORKFLOW_TOKENS, ATS_LLM_MODEL, ...
+services:
+  ats:
+    image: ghcr.io/asinzuar/agentic-talent-screening-platform:${ATS_VERSION:-latest}
+    build: .
+    ports:
+      - "8000:8000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      ATS_ENVIRONMENT: ${ATS_ENVIRONMENT:-dev}
+    volumes:
+      - ats-data:/app/.ats
+    restart: unless-stopped
+
+volumes:
+  ats-data: {}
