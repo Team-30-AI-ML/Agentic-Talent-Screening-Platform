@@ -20,6 +20,7 @@ from .pii_redaction import redact_source_spans, redact_text
 
 MAX_PROPOSED_CLAIMS = 80
 MAX_RETRY_FEEDBACK_ITEMS = 12
+L2_MAX_OUTPUT_TOKENS = 12 * 1024
 SPAN_ID_PATTERN = re.compile(r"^(?:[A-Za-z0-9_-]+:SPAN:)?(p\d+:s\d{4})$")
 SPAN_ID_IN_TEXT = re.compile(r"(?i)(p\d+:s\d{4})")
 CLAIM_KINDS = frozenset({"skill", "certification", "experience", "education", "project"})
@@ -218,7 +219,7 @@ def call_model(messages: list[dict[str, str]], model: str | None = None) -> dict
         schema=AgentOutput.model_json_schema(),
         schema_name="l2_resume_extraction",
         model=model,
-        max_tokens=4_096,
+        max_tokens=L2_MAX_OUTPUT_TOKENS,
         timeout=180,
         strict=True,
         reasoning={"max_tokens": 512, "exclude": True},

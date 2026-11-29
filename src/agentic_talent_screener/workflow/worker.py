@@ -87,10 +87,19 @@ def claim(store: Store) -> tuple[Task, Callable[[Task], None]] | None:
         now = utc_now()
         choices = []
         for table, (columns, process) in QUEUES.items():
-            row = db.execute(
-                f"""SELECT * FROM {table} WHERE state = 'queued' OR (state = 'running' AND lease_until <= ?)
-                ORDER BY created_at LIMIT 1""", (now,),
-            ).fetchone()
+            if table == "intake_attempts":
+                row = db.execute(
+                    """SELECT * FROM intake_attempts
+                    WHERE (state = 'queued' AND (available_at IS NULL OR available_at <= ?))
+                    OR (state = 'running' AND lease_until <= ?)
+                    ORDER BY created_at LIMIT 1""",
+                    (now, now),
+                ).fetchone()
+            else:
+                row = db.execute(
+                    f"""SELECT * FROM {table} WHERE state = 'queued' OR (state = 'running' AND lease_until <= ?)
+                    ORDER BY created_at LIMIT 1""", (now,),
+                ).fetchone()
             if row is not None:
                 choices.append((row["created_at"], table, columns, row, process))
         if not choices:

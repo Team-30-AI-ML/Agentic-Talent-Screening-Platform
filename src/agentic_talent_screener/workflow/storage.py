@@ -81,9 +81,19 @@ class Store:
                         f"BEGIN IMMEDIATE;\n{schema}\n"
                         "INSERT OR IGNORE INTO actors VALUES ('system', 'internal', 'system', NULL);\n"
                         "INSERT OR IGNORE INTO workflow_secrets VALUES ('score_plan', randomblob(32));\n"
-                        "PRAGMA user_version = 1;\nCOMMIT;"
+                        "PRAGMA user_version = 2;\nCOMMIT;"
                     )
-                elif version != 1:
+                elif version == 1:
+                    db.executescript(
+                        "BEGIN IMMEDIATE;\n"
+                        "ALTER TABLE intake_attempts ADD COLUMN available_at TEXT;\n"
+                        "ALTER TABLE intake_attempts ADD COLUMN automatic_retry_count INTEGER NOT NULL DEFAULT 0 "
+                        "CHECK (automatic_retry_count BETWEEN 0 AND 3);\n"
+                        "DROP INDEX intake_queue;\n"
+                        "CREATE INDEX intake_queue ON intake_attempts(state, available_at, lease_until, created_at);\n"
+                        "PRAGMA user_version = 2;\nCOMMIT;"
+                    )
+                elif version != 2:
                     raise RuntimeError(f"Unsupported workflow schema version: {version}")
             self._initialized = True
 
