@@ -14,11 +14,14 @@ from fastapi.routing import APIRoute
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from agentic_talent_screener.api.workflow_models import (
-    AttemptAction, Body, CreateRevision, NonBlank, Positive, ProposalEdit, Review, Revision, SaveDraft, ScoreRun,
+    AttemptAction, Body, CreateRevision, DeleteCandidates, NonBlank, Positive, ProposalEdit, Review, Revision,
+    SaveDraft, ScoreRun,
 )
 from agentic_talent_screener.resume_intake.l0_forensics import MAX_FILE_BYTES
 from agentic_talent_screener.workflow import intake, requirements, scoring, shortlists
-from agentic_talent_screener.workflow.storage import WorkflowError, audit, digest, encode, events_for, require, utc_now
+from agentic_talent_screener.workflow.storage import (
+    WorkflowError, audit, delete_job_data, digest, encode, events_for, require, utc_now,
+)
 
 MAX_BATCH_BYTES = 32 * 1024 * 1024
 MAX_BATCH_FILES = 32
@@ -32,7 +35,7 @@ class BoundedRequestRoute(APIRoute):
         handle = super().get_route_handler()
 
         async def bounded(request: Request):
-            if request.method not in {"POST", "PUT"}:
+            if request.method not in {"POST", "PUT", "DELETE"}:
                 return await handle(request)
             received = 0
 
@@ -218,6 +221,7 @@ def workspace(db, request, job_id, grants) -> dict:
         "current_proposal_id": proposal["proposal_id"] if proposal else None,
         "last_approved_shortlist_id": job["last_approved_shortlist_id"],
         "actions": {
+            "delete_job": intake.action("owner" in grants, "OWNER_REQUIRED"),
             "upload_resumes": intake.action(version is not None and allowed(grants, "upload"),
                                             "REQUIREMENTS_NOT_APPROVED" if version is None else "PERMISSION_REQUIRED"),
             "approve_requirements": intake.action(draft["status"] == "ready" and allowed(grants, "requirements_approve")),
@@ -256,6 +260,15 @@ def create_job(request: Request, actor: Actor, file: Annotated[UploadFile, File(
 def get_job(request: Request, actor: Actor, job_id: str):
     with access(request, actor) as (db, grants):
         return response(workspace(db, request, job_id, grants))
+
+
+@router.delete("/{job_id}")
+def delete_job(request: Request, actor: Actor, job_id: str):
+    with access(request, actor, write=True) as (db, grants):
+        if "owner" not in grants:
+            raise WorkflowError(403, "OWNER_REQUIRED", "Only the job owner can delete this job.")
+        delete_job_data(db, job_id)
+        return response({"job_id": job_id, "deleted": True})
 
 
 @router.get("/{job_id}/requirement-draft")
@@ -353,15 +366,23 @@ def list_candidates(request: Request, actor: Actor, job_id: str, page: Paginatio
     with access(request, actor) as (db, grants):
         rows = db.execute("SELECT candidate_id FROM candidates WHERE job_id = ? ORDER BY candidate_id", (job_id,))
         views = (intake.candidate_view(db, job_id, row["candidate_id"], can_review=allowed(grants, "review"),
-                                       can_upload=allowed(grants, "upload")) for row in rows)
+                                       can_upload=allowed(grants, "upload"),
+                                       can_delete=allowed(grants, "upload")) for row in rows)
         return page_response(page, (view for view in views if status is None or view["status"] == status))
+
+
+@router.delete("/{job_id}/candidates")
+def delete_candidates(request: Request, actor: Actor, job_id: str, body: DeleteCandidates):
+    with access(request, actor, "upload", write=True) as (db, _):
+        return response(intake.delete_candidates(db, job_id, actor, body.candidate_ids))
 
 
 @router.get("/{job_id}/candidates/{candidate_id}")
 def get_candidate(request: Request, actor: Actor, job_id: str, candidate_id: str):
     with access(request, actor) as (db, grants):
         return response(intake.candidate_view(db, job_id, candidate_id, can_review=allowed(grants, "review"),
-                                              can_upload=allowed(grants, "upload")))
+                                              can_upload=allowed(grants, "upload"),
+                                              can_delete=allowed(grants, "upload")))
 
 
 @router.get("/{job_id}/candidates/{candidate_id}/intake-attempts/{attempt_id}/audit")

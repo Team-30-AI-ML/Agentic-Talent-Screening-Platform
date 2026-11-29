@@ -289,6 +289,8 @@ The [React workspace](frontend/) implements the target [Web UI flows](docs/WEB_U
 - **Resumes:** Upload starts intake, not scoring. HR can explicitly score ready candidates while other resumes are processing or on hold. The same authorized HR user who uploaded a resume can clear a hold on its verified profile, with a logged reason; excluded evidence remains excluded.
 - **Rankings & Shortlist:** Show blind candidate IDs, ranks, scores, tiers, the shortlist cutoff, security and not-assessed flags, and cited evidence by requirement. Keep unranked candidates visible with reasons. HR sets N, then approves or overrides proposed membership; overrides require a reason and do not change calculated ranks.
 - **Updates:** When the scoring basis is unchanged, score newly eligible candidates on request and re-rank the same pool. Keep the last approved shortlist while HR reviews the new proposal and reconfirms or drops previous overrides.
+- **Job deletion:** The job owner can permanently delete a job and all job-scoped data, including applicant records and audit history. The UI requires explicit confirmation.
+- **Resume deletion:** An authorized uploader can permanently delete one or more unscored resumes. Deletion is blocked during intake and after a candidate enters a scoring run, to preserve ranking and shortlist history. The job audit chain records the deletion without resume content.
 
 ## 11. Tech Stack (known so far)
 

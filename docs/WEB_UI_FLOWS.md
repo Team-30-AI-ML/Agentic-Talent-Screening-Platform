@@ -8,7 +8,11 @@ HR opens a job from **Jobs**. Each job has one applicant pool and three tabs: **
 
 **Upload JD → Review and approve requirements → Upload and verify resumes → Score ready candidates → Review and approve shortlist**
 
+The job owner can delete a job from the jobs list. Deletion permanently removes all records scoped to that job, including resumes and audit history, after an explicit confirmation.
+
 HR can return to **Add resumes** at any time after requirements approval. Upload starts intake, not scoring. The approved requirement profile governs matching and scoring for the job but is never sent to the resume intake lane.
+
+An authorized uploader can select and delete one or more resumes before scoring. Deletion is blocked during intake and after a candidate enters a scoring run, so ranking and shortlist history stays unchanged. The job audit chain records the deletion without resume content.
 
 ## 2. Draft and approve requirements
 
