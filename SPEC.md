@@ -255,6 +255,8 @@ Each layer must be measurable on its own.
 
 **Baselines:** plain keyword match and plain embedding match (for ranking), and a naive single-prompt LLM screener (for robustness, per the §2.1 example).
 
+**P0 evaluation:** [The offline checks](docs/P0_EVALUATION.md) measure shortlist eligibility, evidence integrity, evidence loss, and synthetic-marker isolation separately. They do not establish live model accuracy. The held-candidate control uses the application workflow, not the standalone scorer.
+
 ## 9. Data
 
 Resumes are PII by nature, so we separate two concerns: what data we **build and evaluate** the system with, and how the system **handles candidate data at runtime**.

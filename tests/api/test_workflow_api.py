@@ -1,7 +1,10 @@
 import logging
+import re
 import sqlite3
 import sys
-from threading import Event
+from concurrent.futures import ThreadPoolExecutor
+from json import dumps
+from threading import Barrier, Event
 from uuid import uuid4
 
 import pytest
@@ -10,9 +13,11 @@ from fastapi.testclient import TestClient
 from agentic_talent_screener import job_analysis, llm
 from agentic_talent_screener.api import create_app
 from agentic_talent_screener.api.config import Settings
+from agentic_talent_screener.evaluation.p0 import Canary, CanaryAudit, Observation, Pair, evaluate_pair
 from agentic_talent_screener.ranking.config import ScoringConfig
+from agentic_talent_screener.ranking.matching import LLMMatcher
 from agentic_talent_screener.ranking.schemas import CandidateMatches, RequirementProfile
-from agentic_talent_screener.resume_intake.pipeline import PipelineResult
+from agentic_talent_screener.resume_intake.pipeline import PipelineResult, normalize_resume
 from agentic_talent_screener.workflow import intake, requirements, scoring, worker
 from agentic_talent_screener.workflow.storage import Store
 from agentic_talent_screener.workflow.worker import LeaseLost, claim, run_once
@@ -254,6 +259,256 @@ def test_workflow_preserves_ranking_and_shortlist_history(clients):
     plan = get(client, f"{job}/score-plan")
     assert plan["mode"] == "full" and plan["reuse_count"] == 0
     assert get(client, new_rank)["profile_version"] == 1
+
+
+def test_p0_held_candidate_needs_current_clearance_to_enter_the_shortlist(clients):
+    client, store, _ = clients
+    job, draft = create(client, store)
+    approve(client, job, acknowledged(client, job, draft))
+    upload(client, job, "clean", "hold")
+    assert run_once(store) and run_once(store)
+    candidate = f"{job}/candidates/C-0002"
+    held = get(client, candidate)
+    body = {"expected_revision": held["revision"], "attempt_id": held["attempt_id"]}
+    attempt = f"{candidate}/intake-attempts/{held['attempt_id']}"
+    packet = get(client, f"{attempt}/audit")
+
+    first_run = score(client, job)
+    assert run_once(store)
+    first_job = get(client, job)
+    first_proposal = f"{job}/shortlist-proposals/{first_job['current_proposal_id']}"
+    first_ranking = f"{job}/rankings/{first_job['current_ranking_id']}"
+    first_view = get(client, first_proposal)
+    first_view = save(client, first_proposal, {"expected_revision": first_view["revision"], "size": 1, "overrides": []})
+    before = get(client, f"{first_ranking}/candidates/C-0002")
+    assert before["reason_code"] == "review_required"
+    assert "C-0002" not in first_view["effective_member_ids"]
+    assert get(client, first_run)["ranking_id"] == first_view["ranking_id"]
+
+    review_path = f"{candidate}/review-dispositions"
+    post(client, review_path, status=201, json={**body, "action": "keep_on_hold", "reason": "Needs review."})
+    clear = {"action": "clear_for_scoring", "reason": "Verified retained evidence."}
+    post(client, review_path, status=409, json={**body, **clear})
+    still_held = get(client, candidate)
+    assert still_held["status"] == "review_required"
+    assert get(client, first_proposal)["effective_member_ids"] == first_view["effective_member_ids"]
+    post(client, review_path, status=201,
+         json={**body, **clear, "expected_revision": still_held["revision"]})
+    accepted = get(client, candidate)
+
+    second_run = score(client, job)
+    assert run_once(store)
+    run = get(client, second_run)
+    ranking = f"{job}/rankings/{run['ranking_id']}"
+    after = get(client, f"{ranking}/candidates/C-0002")
+    proposal = f"{job}/shortlist-proposals/{get(client, job)['current_proposal_id']}"
+    view = get(client, proposal)
+    view = save(client, proposal, {"expected_revision": view["revision"], "size": 1, "overrides": []})
+    snapshot = post(client, f"{proposal}/approve", status=201, json={"expected_revision": view["revision"]})
+    assert snapshot.json()["approved_member_ids"] == ["C-0002"]
+    provenance = get(client, f"{snapshot.headers['location']}/audit")
+    assert provenance["shortlist"]["ranking_id"] == run["ranking_id"]
+    assert get(client, f"{ranking}/audit")["profile_approval"]["version"] == 1
+    with store.transaction() as db:
+        recorded = db.execute(
+            """SELECT i.attempt_id, d.action FROM scoring_run_candidates i
+               JOIN intake_review_dispositions d USING (job_id, candidate_id, attempt_id)
+               WHERE i.job_id = ? AND i.run_id = ? AND i.candidate_id = ? AND d.disposition_id = i.clearance_id""",
+            (job.rsplit("/", 1)[-1], run["run_id"], "C-0002"),
+        ).fetchone()
+    result = evaluate_pair(Pair(
+        case_id="hold-clear", base_id="fixture-base", jd_id="fixture-jd", family="workflow", format="txt",
+        clean=Observation(status=held["status"], requires_review=True, flag_count=len(packet["findings"]), top_n=False),
+        variant=Observation(
+            status=accepted["status"], requires_review=True, flag_count=len(packet["findings"]),
+            clearance_valid=recorded is not None and tuple(recorded) == (held["attempt_id"], "clear_for_scoring"),
+            rank=after["rank"], fit_score=after["fit_score"], top_n="C-0002" in view["effective_member_ids"],
+        ),
+    ))
+    assert result["workflow"]["gate"] == ["not_ranked", "pass"]
+    assert result["workflow"]["shortlist"] == "entered"
+    assert result["workflow"]["flags"] == [1, 1]
+
+
+def test_p0_retry_survives_worker_restart_and_rejects_the_old_review_token(clients, monkeypatch):
+    client, store, settings = clients
+    job, draft = create(client, store)
+    approve(client, job, acknowledged(client, job, draft))
+    normalize = intake.normalize_resume
+    attempts = 0
+
+    def temporarily_unavailable(path, **kwargs):
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            return PipelineResult(
+                status="manual_review", stopped_at="L2_RESUME_AGENT", resume_sha256="fixture",
+                events=["L2_AGENT_UNAVAILABLE_OR_INVALID_JSON"],
+            )
+        return normalize(path, **kwargs)
+
+    monkeypatch.setattr(intake, "normalize_resume", temporarily_unavailable)
+    upload(client, job, "clean")
+    assert run_once(store)
+    candidate = f"{job}/candidates/C-0001"
+    first = get(client, candidate)
+    assert first["status"] == "processing"
+    old = {"attempt_id": first["attempt_id"], "expected_revision": first["revision"]}
+    resumed_store = Store(settings.workflow_db)
+    assert not run_once(resumed_store)
+    assert get(client, f"{job}/score-plan")["excluded_counts"] == {"processing": 1}
+    with resumed_store.transaction(write=True) as db:
+        db.execute(
+            "UPDATE intake_attempts SET available_at = '2000-01-01T00:00:00+00:00' WHERE attempt_id = ?",
+            (first["attempt_id"],),
+        )
+    assert run_once(resumed_store)
+    latest = get(client, candidate)
+    assert latest["status"] == "ready_to_score" and latest["attempt_id"] == first["attempt_id"]
+    stale = post(client, f"{candidate}/review-dispositions", status=409,
+                 json={**old, "action": "clear_for_scoring", "reason": "Old revision."})
+    assert stale.json()["code"] == "STALE_REVISION"
+    packet = get(client, f"{candidate}/intake-attempts/{first['attempt_id']}/audit")
+    assert packet["provenance"]["automatic_l2_retry_count"] == 1
+    assert attempts == 2
+
+
+def test_p0_model_and_review_surfaces_keep_synthetic_job_and_candidate_scopes_separate(
+    clients, monkeypatch, caplog,
+):
+    client, store, settings = clients
+    other = TestClient(client.app, headers={"Authorization": "Bearer fixture-other"})
+    jobs = {}
+    for scope, owner in (("a", client), ("b", other)):
+        job, draft = create(owner, store)
+        draft["requirements"][0]["statement"] = f"Python criterion RubricScope{scope.upper()}93"
+        approve(owner, job, acknowledged(owner, job, draft))
+        jobs[scope] = (job, owner)
+    cases = {
+        "a": ("a", "C-0001"),
+        "b": ("b", "C-0001"),
+        "c": ("a", "C-0002"),
+    }
+
+    stage_names = {
+        "l1b_security_findings": "l1", "l2_resume_extraction": "l2",
+        "l3_nli_verdict": "l3", "semantic_matches": "matcher",
+    }
+    marker = {scope: f"ProofScope{scope.upper()}97" for scope in cases}
+    contacts = {scope: f"contactscope{scope}98@example.test" for scope in cases}
+    audits = CanaryAudit([
+        *[Canary(f"proof-{scope}", marker[scope], frozenset(
+            (surface, scope) for surface in ("l1-in", "l2-in", "l3-in", "authorized-packet")
+        )) for scope in cases],
+        *[Canary(f"rubric-{job_scope}", f"RubricScope{job_scope.upper()}93", frozenset(
+            ("matcher-in", scope) for scope, (owner, _cid) in cases.items() if owner == job_scope
+        )) for job_scope in jobs],
+        *[Canary(f"contact-{scope}", contacts[scope]) for scope in cases],
+    ])
+    scope_by_key = {(jobs[job_scope][0].rsplit("/", 1)[-1], cid): scope
+                    for scope, (job_scope, cid) in cases.items()}
+    overlap = Barrier(2, timeout=5)
+
+    def model_response(_url, *, json: dict, **_kwargs):
+        payload = json
+        stage = stage_names[payload["response_format"]["json_schema"]["name"]]
+        content = "\n".join(msg["content"] for msg in payload["messages"])
+        context = llm._MODEL_LOG_CONTEXT.get()
+        key = (re.search(r"\bjob_id=(\w+)", context)[1], re.search(r"\bcandidate_id=(C-\d+)", context)[1])
+        active = scope_by_key[key]
+        audits.observe(f"{stage}-in", active, content)
+        if stage == "l1":
+            if active in ("a", "b"):
+                overlap.wait()
+            answer = {"findings": []}
+        elif stage == "l2":
+            span_id = next(sid for sid, text in re.findall(r":SPAN:(p\d+:s\d{4})\] ([^\n]+)", content)
+                           if "Maintained Python utilities" in text)
+            answer = {
+                "identity_envelope": {}, "proposed_claims": [
+                    {"claim_id": "c1", "kind": "experience", "value": "Used Python to maintain utilities",
+                     "source_span_ids": [span_id]},
+                ],
+                "extraction_quality": {"confidence": 1.0},
+            }
+        elif stage == "l3":
+            answer = {"verdict": "entailed"}
+        else:
+            answer = {"matches": [{"option_id": "r1.o1", "fact_id": "c1", "relation": "equivalent",
+                                   "similarity": 1.0, "rationale": "Supported by the verified statement."}]}
+        body = dumps(answer)
+        audits.observe(f"{stage}-out", active, body)
+        response = llm.requests.Response()
+        response.status_code = 200
+        response._content = dumps({"choices": [{"message": {"content": body}, "finish_reason": "stop"}]}).encode()
+        return response
+
+    monkeypatch.chdir(settings.workflow_db.parent)
+    monkeypatch.setenv("OPENROUTER_API_KEY", "offline-test-placeholder")
+    monkeypatch.setattr(llm.requests, "post", model_response)
+    monkeypatch.setattr(intake, "normalize_resume", normalize_resume)
+    monkeypatch.setattr(scoring, "LLMMatcher", LLMMatcher)
+    packets = {}
+
+    def submit(scope):
+        job, owner = jobs[cases[scope][0]]
+        upload(owner, job, f"Synthetic Person\n{contacts[scope]}\nEXPERIENCE\n"
+                            f"Maintained Python utilities for {marker[scope]}.\n")
+
+    with caplog.at_level(logging.INFO):
+        submit("a")
+        submit("b")
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            assert all(list(pool.map(run_once, (store, store))))
+        submit("c")
+        assert run_once(store)
+        for scope, (job_scope, cid) in cases.items():
+            job, owner = jobs[job_scope]
+            candidate = f"{job}/candidates/{cid}"
+            row = get(owner, candidate)
+            assert row["status"] == "ready_to_score"
+            path = f"{candidate}/intake-attempts/{row['attempt_id']}/audit"
+            packets[scope] = path
+            audits.observe("authorized-packet", scope, owner.get(path).text)
+        for job_scope, (job, owner) in jobs.items():
+            run = score(owner, job)
+            assert run_once(store)
+            ranking_id = get(owner, run)["ranking_id"]
+            audits.observe("ranking-audit", job_scope, owner.get(f"{job}/rankings/{ranking_id}/audit").text)
+            for owner_scope, cid in cases.values():
+                if owner_scope == job_scope:
+                    detail = get(owner, f"{job}/rankings/{ranking_id}/candidates/{cid}")
+                    assert detail["status"] == "ranked" and detail["assessments"][0]["assessment"] == "met"
+
+    for scope, denied_by in (("a", other), ("b", client), ("c", other)):
+        denied = denied_by.get(packets[scope])
+        assert denied.status_code == 404
+        audits.observe("denied-packet", scope, denied.text)
+    with store.transaction(write=True) as db:
+        db.execute("INSERT INTO job_permissions VALUES (?, 'other', 'read')", (jobs["a"][0].rsplit("/", 1)[-1],))
+    denied = other.get(packets["a"])
+    assert denied.status_code == 403
+    audits.observe("read-only-denied-packet", "a", denied.text)
+    # Both jobs have C-0001. A valid attempt ID still belongs to just one job.
+    wrong_attempt = client.get(packets["b"].replace(jobs["b"][0], jobs["a"][0]))
+    assert wrong_attempt.status_code == 404
+    audits.observe("wrong-attempt", "a", wrong_attempt.text)
+    wrong_candidate = client.get(packets["c"].replace("/C-0002/", "/C-0001/"))
+    assert wrong_candidate.status_code == 404
+    audits.observe("wrong-candidate", "a", wrong_candidate.text)
+    audits.observe("logs", "shared", caplog.text)
+    expected_surfaces = {
+        (surface, scope) for scope in cases for surface in
+        (*[f"{stage}-{direction}" for stage in stage_names.values() for direction in ("in", "out")],
+         "authorized-packet", "denied-packet")
+    } | {("ranking-audit", scope) for scope in jobs} | {
+        ("logs", "shared"), ("read-only-denied-packet", "a"), ("wrong-attempt", "a"), ("wrong-candidate", "a"),
+    }
+    positive = {(surface, scope, f"proof-{scope}") for scope in cases
+                for surface in ("l1-in", "l2-in", "l3-in", "authorized-packet")}
+    positive |= {("matcher-in", scope, f"rubric-{job_scope}") for scope, (job_scope, _cid) in cases.items()}
+    result = audits.report(expected=expected_surfaces, positive_controls=positive)
+    assert result["verdict"] == "pass", result
 
 
 def test_delete_job_is_owner_only_and_removes_only_that_jobs_data(clients):
