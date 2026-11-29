@@ -21,7 +21,7 @@ export class ApiError extends Error {
 
 export interface Command {
   path: string;
-  method: "POST" | "PUT";
+  method: "POST" | "PUT" | "DELETE";
   body: object | FormData;
 }
 

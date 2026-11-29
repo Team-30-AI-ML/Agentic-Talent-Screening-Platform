@@ -2,6 +2,7 @@ import hashlib
 import json
 import logging
 import re
+from datetime import timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -23,6 +24,12 @@ RESUME_TYPES = {
 }
 MEDIA_EXTENSIONS = {media: extension for extension, media in RESUME_TYPES.items()}
 RISK = {"low": 0, "medium": 1, "high": 2}
+AUTOMATIC_L2_RETRY_LIMIT = 3
+AUTOMATIC_L2_RETRY_DELAY = timedelta(minutes=1)
+AUTOMATIC_L2_FAILURE_CODES = frozenset({
+    "L2_AGENT_UNAVAILABLE_OR_INVALID_JSON",
+    "L2_SCHEMA_VALIDATION_FAILED",
+})
 LOGGER = logging.getLogger(__name__)
 
 
@@ -83,10 +90,16 @@ def action(allowed: bool, reason: str = "ACTION_UNAVAILABLE") -> dict:
     return {"allowed": bool(allowed), "reason_code": None if allowed else reason}
 
 
-def candidate_view(db, job_id, candidate_id, *, can_review: bool = True, can_upload: bool = True) -> dict:
+def candidate_view(
+    db, job_id, candidate_id, *, can_review: bool = True, can_upload: bool = True, can_delete: bool = True,
+) -> dict:
     candidate = candidate_row(db, job_id, candidate_id)
     attempt = attempt_row(db, job_id, candidate_id, candidate["current_attempt_id"])
     status, usable, disposition = eligibility(db, attempt)
+    has_scoring_history = db.execute(
+        "SELECT 1 FROM scoring_run_candidates WHERE (job_id, candidate_id) = (?, ?) LIMIT 1",
+        (job_id, candidate_id),
+    ).fetchone() is not None
     open_request = db.execute(
         "SELECT request_id FROM replacement_requests WHERE job_id = ? AND candidate_id = ? AND state = 'open'",
         (job_id, candidate_id),
@@ -102,6 +115,11 @@ def candidate_view(db, job_id, candidate_id, *, can_review: bool = True, can_upl
             "retry": action(can_upload and held and not usable and attempt["retryable"], "INTAKE_NOT_RETRYABLE"),
             "request_replacement": action(can_upload and not open_request
                                           and (status == "quarantined" or (held and not usable))),
+            "delete_resume": action(
+                can_delete and attempt["state"] != "running" and not has_scoring_history,
+                "RESUME_PROCESSING" if attempt["state"] == "running"
+                else "SCORING_HISTORY_EXISTS" if has_scoring_history else "PERMISSION_REQUIRED",
+            ),
         },
     }
 
@@ -112,6 +130,58 @@ def queue_attempt(db, job_id, candidate_id, attempt_id, document_id, actor, kind
         trigger_kind, requested_by, state, stage, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'queued', 'queued', ?)""",
         (job_id, candidate_id, attempt_id, document_id, prior, kind, actor, utc_now()),
     )
+
+
+def delete_candidates(db, job_id, actor, candidate_ids: list[str]) -> dict:
+    placeholders = ",".join("?" for _ in candidate_ids)
+    for candidate_id in candidate_ids:
+        require(db.execute(
+            "SELECT candidate_id FROM candidates WHERE (job_id, candidate_id) = (?, ?)",
+            (job_id, candidate_id),
+        ).fetchone())
+
+    if db.execute(
+        f"SELECT 1 FROM scoring_run_candidates WHERE job_id = ? AND candidate_id IN ({placeholders}) LIMIT 1",
+        (job_id, *candidate_ids),
+    ).fetchone():
+        raise WorkflowError(
+            409, "SCORING_HISTORY_EXISTS",
+            "A resume cannot be deleted after it enters a scoring run. Delete the job to remove its full history.",
+        )
+    if db.execute(
+        f"""SELECT 1 FROM intake_attempts WHERE job_id = ? AND candidate_id IN ({placeholders})
+        AND state = 'running' LIMIT 1""",
+        (job_id, *candidate_ids),
+    ).fetchone():
+        raise WorkflowError(409, "RESUME_PROCESSING", "Wait for resume processing to finish before deleting it.")
+
+    batch_ids = {
+        row["batch_id"] for row in db.execute(
+            f"SELECT DISTINCT batch_id FROM resume_documents WHERE job_id = ? AND candidate_id IN ({placeholders})",
+            (job_id, *candidate_ids),
+        )
+    }
+    db.execute("PRAGMA defer_foreign_keys = ON")
+    tables = db.execute(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
+    ).fetchall()
+    for row in tables:
+        table = row["name"]
+        columns = {column["name"] for column in db.execute(f'PRAGMA table_info("{table}")')}
+        if {"job_id", "candidate_id"} <= columns:
+            db.execute(
+                f'DELETE FROM "{table}" WHERE job_id = ? AND candidate_id IN ({placeholders})',
+                (job_id, *candidate_ids),
+            )
+
+    for batch_id in batch_ids:
+        db.execute(
+            """DELETE FROM resume_batches WHERE (job_id, batch_id) = (?, ?)
+            AND NOT EXISTS (SELECT 1 FROM resume_documents WHERE (job_id, batch_id) = (?, ?))""",
+            (job_id, batch_id, job_id, batch_id),
+        )
+    audit(db, job_id, actor, "resumes_deleted", {"candidate_ids": candidate_ids}, {"count": len(candidate_ids)})
+    return {"job_id": job_id, "deleted_candidate_ids": candidate_ids, "deleted_count": len(candidate_ids)}
 
 
 def upload_batch(db, job_id, actor, version, files, replacement_id=None) -> dict:
@@ -333,6 +403,60 @@ def persist_findings(db, keys: tuple, report: dict, assessment: SecurityAssessme
                        [(*keys, finding_id, span_id) for span_id in set(locations) if span_id in safe_spans])
 
 
+def automatic_l2_failure_code(result) -> str | None:
+    """Return the safe L2 failure code eligible for a fresh durable retry."""
+    if result.status != "manual_review" or result.stopped_at != "L2_RESUME_AGENT":
+        return None
+    return next((code for code in AUTOMATIC_L2_FAILURE_CODES if code in result.events), None)
+
+
+def schedule_automatic_l2_retry(task, attempt, failure_code: str, model: str) -> bool:
+    """Requeue the current intake run after a bounded L2 model-response failure."""
+    previous_count = attempt["automatic_retry_count"]
+    if previous_count >= AUTOMATIC_L2_RETRY_LIMIT:
+        return False
+    retry_count = previous_count + 1
+    available_at = utc_now(AUTOMATIC_L2_RETRY_DELAY)
+    safe_error = {
+        "code": failure_code,
+        "message": "L2 processing did not return a usable response; intake will retry automatically.",
+        "retryable": True,
+    }
+    provenance = {
+        "schema_version": 1,
+        "model": model,
+        "automatic_l2_retry_count": retry_count,
+        "automatic_l2_retry_limit": AUTOMATIC_L2_RETRY_LIMIT,
+        "last_l2_failure_code": failure_code,
+    }
+    with task.store.transaction(write=True) as db:
+        task.current(db)
+        task.finish(
+            db,
+            state="queued",
+            stage="queued",
+            available_at=available_at,
+            automatic_retry_count=retry_count,
+            error_json=encode(safe_error),
+            provenance_json=encode(provenance),
+        )
+        audit(
+            db, attempt["job_id"], SYSTEM_ACTOR, "intake_automatic_retry_scheduled",
+            {"candidate_id": attempt["candidate_id"], "attempt_id": attempt["attempt_id"]},
+            {
+                "failure_code": failure_code,
+                "retry_number": retry_count,
+                "retry_limit": AUTOMATIC_L2_RETRY_LIMIT,
+                "available_at": available_at,
+            },
+        )
+    LOGGER.info(
+        "Intake automatic L2 retry scheduled: %s failure_code=%s retry=%d/%d available_at=%s",
+        task.log_context, failure_code, retry_count, AUTOMATIC_L2_RETRY_LIMIT, available_at,
+    )
+    return True
+
+
 def process_intake(task) -> None:
     with task.store.transaction() as db:
         attempt = task.current(db)
@@ -371,10 +495,17 @@ def process_intake(task) -> None:
             outcome = "manual_review"
     issue_codes = sorted({item for item in result.events if re.fullmatch(r"[A-Z][A-Z0-9_]{2,95}", item)}
                          | {issue["code"] for issue in report.get("issues", [])})
-    retryable = outcome == "manual_review" and any("UNAVAILABLE" in code for code in issue_codes)
+    l2_failure_code = automatic_l2_failure_code(result)
+    if l2_failure_code and schedule_automatic_l2_retry(task, attempt, l2_failure_code, model):
+        return
+    retryable = outcome == "manual_review" and l2_failure_code is not None
+    retries_exhausted = retryable and attempt["automatic_retry_count"] >= AUTOMATIC_L2_RETRY_LIMIT
     provenance = {"schema_version": 1, "pipeline_schema": result.schema_version, "model": model,
                   "forensics_schema": report.get("schema_version"), "l3_model": model,
-                  "stopped_at": result.stopped_at, "issue_codes": issue_codes}
+                   "stopped_at": result.stopped_at, "issue_codes": issue_codes,
+                   "automatic_l2_retry_count": attempt["automatic_retry_count"]}
+    if l2_failure_code:
+        provenance["last_l2_failure_code"] = l2_failure_code
     if result.profile:
         provenance["verification_schema"] = result.profile.schema_version
         provenance["verification_events"] = [
@@ -384,7 +515,7 @@ def process_intake(task) -> None:
         provenance["verification_methods"] = {fact.fact_id: fact.verification_method for fact in result.profile.facts}
     hold_code = "CLEARANCE_REQUIRED" if profile and mandatory else None
     if outcome == "manual_review":
-        hold_code = "NO_USABLE_VERIFIED_PROFILE"
+        hold_code = "L2_AUTOMATIC_RETRIES_EXHAUSTED" if retries_exhausted else "NO_USABLE_VERIFIED_PROFILE"
     with task.store.transaction(write=True) as db:
         task.current(db)
         keys = (attempt["job_id"], attempt["candidate_id"], attempt["attempt_id"])
@@ -396,8 +527,8 @@ def process_intake(task) -> None:
             db.execute("DELETE FROM resume_payloads WHERE (job_id, candidate_id, document_id) = (?, ?, ?)",
                        (keys[0], keys[1], attempt["document_id"]))
         task.finish(db, state="finished", outcome=outcome, overall_risk=overall, requires_review=int(mandatory),
-                    hold_code=hold_code, retryable=int(retryable), provenance_json=encode(provenance),
-                    finished_at=utc_now())
+                    hold_code=hold_code, retryable=int(retryable), error_json=None, available_at=None,
+                    provenance_json=encode(provenance), finished_at=utc_now())
         db.execute("UPDATE candidates SET revision_token = ? WHERE (job_id, candidate_id, current_attempt_id) = (?, ?, ?)",
                    (new_id(), *keys))
         audit(db, keys[0], SYSTEM_ACTOR, "intake_finished", {"candidate_id": keys[1], "attempt_id": keys[2]},

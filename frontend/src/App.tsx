@@ -3,7 +3,7 @@ import { Link, NavLink, Navigate, Outlet, Route, Routes, useLocation, useNavigat
 import { useQueryClient } from "@tanstack/react-query";
 import {
   ArrowDownRight, ArrowLeft, ArrowRight, ArrowUpRight, BriefcaseBusiness, Check, ChevronRight,
-  ClipboardCheck, FileCheck2, FileText, Fingerprint, ListOrdered, LockKeyhole, LogOut, Plus,
+  ClipboardCheck, FileCheck2, FileText, Fingerprint, ListOrdered, LockKeyhole, LogOut, Plus, Trash2,
   ScanSearch, Search, ShieldCheck, UsersRound,
 } from "lucide-react";
 import { JOBS, jobApi, jobKey, jobUrl, useCollection, useCommand, useRead, useSession } from "./api";
@@ -125,6 +125,28 @@ function CreateJob({ onClose }: { onClose: () => void }) {
   </Dialog>;
 }
 
+function DeleteJob({ job, onClose }: { job: Job; onClose: () => void }) {
+  const command = useCommand();
+  const label = job.role_title ?? "Untitled job";
+  return <Dialog title="Delete this job?" description="This action cannot be undone."
+    onClose={onClose} busy={command.pending}>
+    <form className="stack" onSubmit={async (event) => {
+      event.preventDefault();
+      if (command.pending) return;
+      const result = await command.submit<{ deleted: boolean }>("DELETE", jobApi(job.job_id), {});
+      if (result?.deleted) onClose();
+    }}>
+      <p>Delete <strong>{label}</strong> and all data that belongs to it, including resumes, requirements,
+        rankings, shortlist records, and audit history?</p>
+      <ErrorNotice error={command.error} />
+      <div className="dialog-actions">
+        <Button variant="secondary" disabled={command.pending} onClick={onClose}>Cancel</Button>
+        <Button type="submit" variant="danger" busy={command.pending}><Trash2 size={16} /> Delete job</Button>
+      </div>
+    </form>
+  </Dialog>;
+}
+
 function jobState(job: Job) {
   if (job.ranking_state === "current") return "Ranked";
   if (job.ranking_state === "rescore_required") return "Rescore required";
@@ -136,6 +158,7 @@ function jobState(job: Job) {
 function Jobs() {
   const jobs = useCollection<Job>(["jobs"], JOBS, true);
   const [create, setCreate] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<Job | null>(null);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
   const filtered = jobs.items.filter((job) => {
@@ -178,7 +201,7 @@ function Jobs() {
         </Empty> : filtered.length === 0 ? <Empty icon={<Search size={24} />} title="No matching jobs"
           message={jobs.hasNextPage ? "Try a different search or load more jobs." : "Try a different search or status filter."} />
         : <div className="table-wrap"><table>
-          <thead><tr><th>Role</th><th>Screening status</th><th>Active profile</th><th className="numeric"><span className="visually-hidden">Open</span></th></tr></thead>
+          <thead><tr><th>Role</th><th>Screening status</th><th>Active profile</th><th className="numeric"><span className="visually-hidden">Actions</span></th></tr></thead>
           <tbody>{filtered.map((job) => <tr key={job.job_id}>
             <td><Link className="row-link" to={`${jobUrl(job.job_id)}/requirements`}>
               <span className="row-icon"><BriefcaseBusiness size={18} /></span>{job.role_title ?? "Untitled job"}
@@ -187,13 +210,20 @@ function Jobs() {
               <span className="status-dot" />{jobState(job)}
             </Chip></td>
             <td>{job.active_profile ? `Requirements v${job.active_profile.version}` : "—"}</td>
-            <td className="numeric"><Link className="icon-link" to={`${jobUrl(job.job_id)}/requirements`}
-              aria-label={`Open ${job.role_title ?? "job"}`}><ArrowUpRight size={18} /></Link></td>
+             <td className="numeric"><div className="toolbar-controls align-right">
+               <Link className="icon-link" to={`${jobUrl(job.job_id)}/requirements`}
+                 aria-label={`Open ${job.role_title ?? "job"}`}><ArrowUpRight size={18} /></Link>
+               {job.actions.delete_job?.allowed && <Button variant="danger" className="icon-button"
+                 aria-label={`Delete ${job.role_title ?? "job"}`} title="Delete job" onClick={() => setDeleteTarget(job)}>
+                 <Trash2 size={17} />
+               </Button>}
+             </div></td>
           </tr>)}</tbody>
         </table></div>}
       <LoadMore query={jobs} />
     </section>
     {create && <CreateJob onClose={() => setCreate(false)} />}
+    {deleteTarget && <DeleteJob job={deleteTarget} onClose={() => setDeleteTarget(null)} />}
   </div>;
 }
 
