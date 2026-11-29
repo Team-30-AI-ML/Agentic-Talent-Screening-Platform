@@ -257,6 +257,8 @@ Each layer must be measurable on its own.
 
 **P0 evaluation:** [The offline checks](docs/P0_EVALUATION.md) measure shortlist eligibility, evidence integrity, evidence loss, and synthetic-marker isolation separately. They do not establish live model accuracy. The held-candidate control uses the application workflow, not the standalone scorer.
 
+**P1 evaluation:** [The offline checks](docs/P1_EVALUATION.md) cover document limits, overlap with the actual target JD, and the JD-to-review workflow. Named scoring ablations do not disable grounding. Production JD similarity, paraphrase stability, and the Explanation Agent remain unmeasured.
+
 ## 9. Data
 
 Resumes are PII by nature, so we separate two concerns: what data we **build and evaluate** the system with, and how the system **handles candidate data at runtime**.

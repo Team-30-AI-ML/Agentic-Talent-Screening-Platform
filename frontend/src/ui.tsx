@@ -22,6 +22,7 @@ export function actionReason(code: string | null | undefined) {
     REQUIREMENTS_NOT_APPROVED: "Approve a requirements profile to unlock this action.",
     RUN_IN_PROGRESS: "A scoring run is already in progress.",
     PERMISSION_REQUIRED: "Your account does not have permission for this action.",
+    PDF_NO_VISIBLE_TEXT: "This PDF has no usable text layer. Request a text-based resume.",
     CLEARANCE_REQUIRED: "A verified profile is available and needs your clearance.",
     NO_USABLE_VERIFIED_PROFILE: "Intake did not produce a usable verified profile.",
     L2_AUTOMATIC_RETRIES_EXHAUSTED: "Resume extraction could not complete after automatic retries. Retry intake or request a replacement.",

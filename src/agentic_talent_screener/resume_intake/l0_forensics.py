@@ -267,20 +267,19 @@ def _scan_pdf(path: Path, data: bytes, issues: list[dict[str, str]]) -> dict[str
     result: dict[str, Any] = {**flags, "external_urls": urls[:100], "url_count": len(urls)}
     try:
         with pymupdf.open(path) as document:
+            result["page_count"] = document.page_count
+            if document.page_count > MAX_PDF_PAGES:
+                issues.append(_issue("PDF_TOO_MANY_PAGES", "high", f"PDF exceeds {MAX_PDF_PAGES} page limit."))
+                return result
             if flags["open_action"]:
                 action_type, action_value = document.xref_get_key(document.pdf_catalog(), "OpenAction")
                 if _open_action_requires_review(action_type, action_value, document):
                     issues.append(_issue("PDF_OPEN_ACTION", "medium", "PDF has an automatic open action that is not a plain in-document navigation action."))
-            if document.page_count > MAX_PDF_PAGES:
-                issues.append(_issue("PDF_TOO_MANY_PAGES", "high", f"PDF exceeds {MAX_PDF_PAGES} page limit."))
             spans: list[dict[str, Any]] = []
             visible_parts: list[str] = []
             section = "other"
             text_offset = 0
             for page_number, page in enumerate(document, start=1):
-                if len(spans) >= MAX_SOURCE_SPANS:
-                    issues.append(_issue("PDF_TOO_MANY_SPANS", "high", "PDF exceeds the source-span limit."))
-                    break
                 page_rect = page.rect
                 pixmap = page.get_pixmap(matrix=pymupdf.Matrix(1, 1), alpha=False, annots=False)
                 bbox_log = page.get_bboxlog()
@@ -300,6 +299,9 @@ def _scan_pdf(path: Path, data: bytes, issues: list[dict[str, str]]) -> dict[str
                             text = raw_span.get("text", "")
                             if not text:
                                 continue
+                            if len(spans) >= MAX_SOURCE_SPANS:
+                                issues.append(_issue("PDF_TOO_MANY_SPANS", "high", "PDF exceeds the source-span limit."))
+                                return {**result, "span_count": len(spans)}
                             normalised, zero_width = _normalise_text(text)
                             section = _section_for(normalised, section)
                             bbox = tuple(float(value) for value in raw_span["bbox"])
@@ -343,6 +345,8 @@ def _scan_pdf(path: Path, data: bytes, issues: list[dict[str, str]]) -> dict[str
                             if _mixed_script(text):
                                 _append_issue_once(issues, "UNICODE_MIXED_SCRIPT", "low", "Document contains mixed Latin/Greek/Cyrillic text requiring review.")
             visible_text = "\n".join(visible_parts)
+            if not visible_text.strip():
+                issues.append(_issue("PDF_NO_VISIBLE_TEXT", "medium", "PDF has no visible text layer. Request a text-based resume."))
             if len(visible_text) > MAX_EXTRACTED_TEXT_CHARS:
                 issues.append(_issue("PDF_TEXT_LIMIT", "high", "Visible PDF text exceeds the extraction-character limit."))
             result.update({
@@ -382,11 +386,11 @@ def _scan_text(data: bytes, issues: list[dict[str, str]]) -> dict[str, Any]:
     section = "other"
     text_offset = 0
     for line_number, line in enumerate((text or "").splitlines(), start=1):
+        if not line:
+            continue
         if len(spans) >= MAX_SOURCE_SPANS:
             issues.append(_issue("TEXT_TOO_MANY_SPANS", "high", "TXT exceeds the source-span limit."))
             break
-        if not line:
-            continue
         normalised, zero_width = _normalise_text(line)
         section = _section_for(normalised, section)
         span_id = f"p0:s{len(spans) + 1:04d}"
@@ -452,6 +456,9 @@ def _scan_docx(path: Path, issues: list[dict[str, str]]) -> dict[str, Any]:
                 issues.append(_issue("DOCX_MACRO", "high", "Office macro payload detected."))
             if result["embedded_files"]:
                 issues.append(_issue("DOCX_EMBEDDED_OBJECT", "high", "Embedded Office object detected."))
+            # A rejected container needs only its metadata. Do not inflate its members.
+            if any(issue["severity"] == "high" for issue in issues):
+                return result
 
             urls: set[str] = set()
             for member in members:
@@ -485,6 +492,9 @@ def _scan_docx(path: Path, issues: list[dict[str, str]]) -> dict[str, Any]:
                     text = "".join(parts)
                     if not text:
                         continue
+                    if len(spans) >= MAX_SOURCE_SPANS:
+                        issues.append(_issue("DOCX_TOO_MANY_SPANS", "high", "DOCX exceeds the source-span limit."))
+                        return {**result, "span_count": len(spans)}
                     normalised, zero_width = _normalise_text(text)
                     section = _section_for(normalised, section)
                     properties = run.find(f"{WORD_NS}rPr")
@@ -522,11 +532,6 @@ def _scan_docx(path: Path, issues: list[dict[str, str]]) -> dict[str, Any]:
                         _append_issue_once(issues, "UNICODE_ZERO_WIDTH_OR_FORMAT", "medium", "Document contains a format-character-only text span that may be an obfuscated payload.")
                     if _mixed_script(text):
                         _append_issue_once(issues, "UNICODE_MIXED_SCRIPT", "low", "Document contains mixed Latin/Greek/Cyrillic text requiring review.")
-                    if len(spans) >= MAX_SOURCE_SPANS:
-                        issues.append(_issue("DOCX_TOO_MANY_SPANS", "high", "DOCX exceeds the source-span limit."))
-                        break
-                if len(spans) >= MAX_SOURCE_SPANS:
-                    break
             visible_text = "\n".join(visible_parts)
             if len(visible_text) > MAX_EXTRACTED_TEXT_CHARS:
                 issues.append(_issue("DOCX_TEXT_LIMIT", "high", "Visible DOCX text exceeds the extraction-character limit."))

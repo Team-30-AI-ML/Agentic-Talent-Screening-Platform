@@ -516,6 +516,8 @@ def process_intake(task) -> None:
     hold_code = "CLEARANCE_REQUIRED" if profile and mandatory else None
     if outcome == "manual_review":
         hold_code = "L2_AUTOMATIC_RETRIES_EXHAUSTED" if retries_exhausted else "NO_USABLE_VERIFIED_PROFILE"
+    if outcome == "manual_review" and "PDF_NO_VISIBLE_TEXT" in issue_codes:
+        hold_code = "PDF_NO_VISIBLE_TEXT"
     with task.store.transaction(write=True) as db:
         task.current(db)
         keys = (attempt["job_id"], attempt["candidate_id"], attempt["attempt_id"])

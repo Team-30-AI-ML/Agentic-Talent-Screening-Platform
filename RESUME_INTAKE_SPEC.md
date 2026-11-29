@@ -254,6 +254,12 @@ Processing requirements:
 | ZIP/DOCX uncompressed size | 50 MiB |
 | ZIP/DOCX compression ratio | 100:1 |
 | Recorded URL length | 2,048 characters |
+| PDF page count | 20 |
+| Extracted visible text | 30,000 characters |
+| Source spans | 5,000 |
+
+A PDF over the page limit is quarantined before any page render or text extraction. A DOCX that fails the archive checks is quarantined before its members are decompressed.
+An image-only or empty PDF with no usable visible text routes to manual review at L0. It is not passed to a model.
 
 ### 5.2 L1: Security Agent
 

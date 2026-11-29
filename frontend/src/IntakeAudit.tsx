@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Eye, FileCheck2, ShieldAlert } from "lucide-react";
 import { ApiError, jobKey, useRead, useSession } from "./api";
 import type { Excerpt, IntakeAudit as Packet, SourceSpan } from "./models";
-import { Button, Chip, ErrorNotice, Loading, StateChip, dateTime, humanize, plural } from "./ui";
+import { Button, Chip, ErrorNotice, Loading, Notice, StateChip, actionReason, dateTime, humanize, plural } from "./ui";
 
 function ControlledExcerpt({ span }: { span: SourceSpan }) {
   const { api } = useSession();
@@ -39,6 +39,7 @@ export function IntakeAudit({ jobId, path }: { jobId: string; path: string }) {
       <div className="heading-with-icon"><span className="section-icon section-green"><FileCheck2 size={18} /></span>
         <div><h3>Verified evidence</h3><p className="small muted">Visible, span-verified facts retained by intake.</p></div></div>
       <ErrorNotice error={packet.error} />
+      {packet.hold_code && <Notice tone="amber">{actionReason(packet.hold_code)}</Notice>}
       {facts.length ? <ul className="evidence-list">{facts.map((fact) => <li key={fact.fact_id}>
         <div className="toolbar"><strong>{fact.statement}</strong><Chip tone="blue">E{fact.evidence_level} · {humanize(fact.kind)}</Chip></div>
         {fact.spans.map((span) => <div key={span.location}><blockquote>{span.quote}</blockquote><small className="muted">{span.location}</small></div>)}
