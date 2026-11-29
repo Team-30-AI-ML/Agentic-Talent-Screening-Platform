@@ -151,9 +151,15 @@ class CitationCheck:
 
 def check_citation(claim: str, span_id: str, quote: str | None, spans: Mapping[str, SpanInfo], *,
                    source: str, unit_id: str, claim_id: str = "", candidate_id: str = "", kind: str = "",
-                   support_text: str | None = None, min_coverage: float = 1.0) -> CitationCheck:
+                   support_text: str | None = None, min_coverage: float = 1.0,
+                   quote_required: bool = True) -> CitationCheck:
     """Check one citation. ``support_text`` overrides the text the claim must be supported by (a claim that cites
-    several spans is supported by their union; pass that union)."""
+    several spans is supported by their union; pass that union).
+
+    ``quote_required=False`` is for sources that cite spans but carry no quote (raw L2 claims). The span id,
+    visibility and exclusion are still checked; the quote checks run only when a quote is actually given; support
+    is judged against ``support_text``. A paraphrase, or a claim backed by the union of several cited spans, is
+    then not mis-scored as ``QUOTE_NOT_IN_SPAN``."""
     def res(code: str | None) -> CitationCheck:
         return CitationCheck(source, unit_id, claim_id, span_id, code, candidate_id, kind)
 
@@ -164,9 +170,10 @@ def check_citation(claim: str, span_id: str, quote: str | None, spans: Mapping[s
         return res("SPAN_NOT_VISIBLE")
     if sp.excluded:
         return res("SPAN_EXCLUDED")
-    if quote is None or not quote.strip():
+    has_quote = quote is not None and bool(quote.strip())
+    if not has_quote and quote_required:
         return res("QUOTE_EMPTY")
-    if not quote_in_text(quote, sp.text):
+    if has_quote and not quote_in_text(quote, sp.text):
         return res("QUOTE_NOT_IN_SPAN")
     if not lexical_support(claim, sp.text if support_text is None else support_text, min_coverage):
         return res("NOT_SUPPORTED")

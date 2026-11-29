@@ -360,9 +360,10 @@ The college experiment trains a Qwen2.5-3B adapter on Colab using QLoRA and a fr
 
 - L0 does not retry an unsafe document parser with a less restrictive parser.
 - L1 detector failures do not default to “clean”. A deterministic high/medium finding is an approved safe fallback: its spans are sanitised, the clean remainder may be extracted, and the resulting record requires HR review before matching or ranking. A detector failure with no deterministic finding routes to `manual_review`.
-- L2 may retry only for L3-identified coverage or span-resolution gaps, up to the configured retry limit.
+- L2 may retry for L3-identified coverage or span-resolution gaps, up to the configured retry limit. Separately, an initial L2 provider/model-response failure (`unavailable`, missing/invalid JSON, or schema-invalid output) receives up to three durable full-pipeline retries, each scheduled one minute after the prior failed run. Each automatic retry re-runs L0-L3 on the stored source bytes with fresh request markers; it does not reuse a prior L0/L1 result.
 - Retried L2 calls use the same quarantined privileges and may receive only targeted, PII-screened validation feedback: safe claim summary, prior citation IDs, and a controlled failure reason. They must not receive a rubric, job context, hidden/excluded text, or raw audit-lane PII.
 - A failed optional L2 citation-repair retry never discards facts already verified by L3. The first-pass profile is returned with `verified_with_flag` semantics (`normalized_with_flag` in the current pipeline result) and mandatory human review plus a retry-failure event; only an initial L2 failure has no verified profile and routes to `manual_review`.
+- L2 policy-violation output, unsafe-file outcomes, and L0, L1, or L3 failures do not enter the automatic retry loop. After the automatic L2 retry budget is exhausted, the candidate remains on hold with `L2_AUTOMATIC_RETRIES_EXHAUSTED`; a human may request a new same-file intake attempt or a replacement, but the system never rejects the candidate automatically for this processing failure.
 - L3 does not invent a span to complete a profile. It drops the claim or routes to review.
 
 ### 7.2 Human-review packet
@@ -388,7 +389,7 @@ Each intake run must record immutable or append-only references for:
 
 - intake run ID, blind candidate ID, application/role scope, document hash, and file metadata;
 - document-parser and detector versions, model identifiers, prompt/template versions, and schema versions;
-- L0 findings, L1 findings, sanitisation decisions, L2 retry count, L3 acceptance/rejection of each claim, and final status;
+- L0 findings, L1 findings, sanitisation decisions, L2 retry count, safe automatic-retry failure codes and scheduled times, L3 acceptance/rejection of each claim, and final status;
 - span references and visibility state, without copying more raw PII than required for an authorised audit; and
 - reviewer actions, overrides, timestamps, and reasons.
 

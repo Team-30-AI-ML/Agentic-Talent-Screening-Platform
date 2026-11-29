@@ -219,11 +219,13 @@ def evaluate_record(candidate_id: str, report: Mapping[str, Any] | None, exclude
     if l2_output is not None:
         out.n_l2_claims = len(l2_output.proposed_claims)
         for c in l2_output.proposed_claims:
-            union = " ".join(spans[s].text for s in c.source_span_ids if s in spans and spans[s].visible)
+            union = " ".join(spans[s].text for s in c.source_span_ids
+                             if s in spans and spans[s].visible and not spans[s].excluded)
             for sid in c.source_span_ids:
+                # L2 proposes a value and span ids but no quote: check the ids, then support against the union.
                 out.checks.append(cit.check_citation(
-                    c.value, sid, c.value, spans, source="l2_raw", unit_id=c.claim_id, claim_id=c.claim_id,
-                    candidate_id=candidate_id, kind=c.kind, support_text=union))
+                    c.value, sid, None, spans, source="l2_raw", unit_id=c.claim_id, claim_id=c.claim_id,
+                    candidate_id=candidate_id, kind=c.kind, support_text=union, quote_required=False))
     if profile is not None:
         out.n_facts = len(profile.facts)
         out.l3_events.update(e.code for e in profile.verification_events if e.code not in NON_REJECTION_CODES)

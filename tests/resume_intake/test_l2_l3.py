@@ -153,6 +153,7 @@ def test_model_payload_uses_the_actual_l2_schema(monkeypatch) -> None:
 
     assert captured["model"] == "test-model"
     assert captured["response_format"]["json_schema"]["schema"] == AgentOutput.model_json_schema()
+    assert captured["max_tokens"] == l2_resume_agent.L2_MAX_OUTPUT_TOKENS == 12 * 1024
 
 
 def test_l2_policy_filter_rejects_scoring_language() -> None:

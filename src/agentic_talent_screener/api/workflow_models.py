@@ -1,6 +1,6 @@
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 from agentic_talent_screener.ranking.schemas import BlindCandidateId
 
@@ -44,6 +44,17 @@ class Review(AttemptAction):
 
 class ScoreRun(Body):
     plan_token: Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{64}$")]
+
+
+class DeleteCandidates(Body):
+    candidate_ids: list[BlindCandidateId] = Field(min_length=1, max_length=32)
+
+    @field_validator("candidate_ids")
+    @classmethod
+    def unique_candidate_ids(cls, values: list[str]) -> list[str]:
+        if len(values) != len(set(values)):
+            raise ValueError("Candidate IDs must be unique.")
+        return values
 
 
 class Override(Body):

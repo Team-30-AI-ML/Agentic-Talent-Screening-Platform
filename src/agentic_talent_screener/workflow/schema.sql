@@ -154,6 +154,8 @@ CREATE TABLE IF NOT EXISTS intake_attempts (
     error_json TEXT CHECK (json_valid(error_json)),
     provenance_json TEXT CHECK (json_valid(provenance_json)),
     created_at TEXT NOT NULL,
+    available_at TEXT,
+    automatic_retry_count INTEGER NOT NULL DEFAULT 0 CHECK (automatic_retry_count BETWEEN 0 AND 3),
     finished_at TEXT,
     lease_token TEXT,
     lease_until TEXT,
@@ -164,7 +166,7 @@ CREATE TABLE IF NOT EXISTS intake_attempts (
 ) STRICT;
 CREATE UNIQUE INDEX IF NOT EXISTS original_attempt ON intake_attempts(job_id, candidate_id, document_id)
     WHERE trigger_kind IN ('upload','replacement');
-CREATE INDEX IF NOT EXISTS intake_queue ON intake_attempts(state, lease_until, created_at);
+CREATE INDEX IF NOT EXISTS intake_queue ON intake_attempts(state, available_at, lease_until, created_at);
 
 CREATE TABLE IF NOT EXISTS verified_profiles (
     job_id TEXT NOT NULL,

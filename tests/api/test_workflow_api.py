@@ -1,4 +1,5 @@
 import logging
+import sqlite3
 import sys
 from threading import Event
 from uuid import uuid4
@@ -255,6 +256,127 @@ def test_workflow_preserves_ranking_and_shortlist_history(clients):
     assert get(client, new_rank)["profile_version"] == 1
 
 
+def test_delete_job_is_owner_only_and_removes_only_that_jobs_data(clients):
+    client, store, _ = clients
+    job, draft = create(client, store)
+    job_id = job.rsplit("/", 1)[-1]
+    approve(client, job, acknowledged(client, job, draft))
+    upload(client, job, "clean")
+    assert run_once(store)
+    run_location = score(client, job)
+    assert run_once(store)
+    assert get(client, run_location)["status"] == "completed"
+
+    with store.transaction(write=True) as db:
+        db.execute("INSERT INTO actors VALUES ('other', 'workflow_bearer', 'other', NULL)")
+        db.execute("INSERT INTO job_permissions VALUES (?, 'other', 'read')", (job_id,))
+
+    other = TestClient(client.app, headers={"Authorization": "Bearer fixture-other"})
+    denied = other.delete(job)
+    assert denied.status_code == 403
+    assert get(other, job)["job_id"] == job_id
+
+    deleted = client.delete(job)
+    assert deleted.status_code == 200
+    assert deleted.json() == {"job_id": job_id, "deleted": True}
+    assert client.get(job).status_code == 404
+
+    with store.transaction() as db:
+        tables = db.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
+        ).fetchall()
+        for row in tables:
+            table = row["name"]
+            columns = {column["name"] for column in db.execute(f'PRAGMA table_info("{table}")')}
+            if "job_id" in columns:
+                assert db.execute(f'SELECT 1 FROM "{table}" WHERE job_id = ? LIMIT 1', (job_id,)).fetchone() is None
+
+
+def test_job_delete_waits_for_running_intake(clients):
+    client, store, _ = clients
+    job, draft = create(client, store)
+    approve(client, job, acknowledged(client, job, draft))
+    upload(client, job, "clean")
+    assert claim(store) is not None
+
+    denied = client.delete(job)
+    assert denied.status_code == 409
+    assert denied.json()["code"] == "JOB_PROCESSING"
+    assert get(client, job)["job_id"] == job.rsplit("/", 1)[-1]
+
+
+def test_delete_resumes_singly_and_in_bulk_before_scoring(clients):
+    client, store, _ = clients
+    job, draft = create(client, store)
+    approve(client, job, acknowledged(client, job, draft))
+    batch = upload(client, job, "clean", "hold", "clean")
+    for _ in batch.json()["files"]:
+        assert run_once(store)
+    candidate_ids = [row["candidate_id"] for row in batch.json()["files"]]
+
+    single = client.request("DELETE", f"{job}/candidates", json={"candidate_ids": [candidate_ids[0]]})
+    assert single.status_code == 200, single.text
+    assert single.json()["deleted_candidate_ids"] == [candidate_ids[0]]
+    bulk = client.request("DELETE", f"{job}/candidates", json={"candidate_ids": candidate_ids[1:]})
+    assert bulk.status_code == 200, bulk.text
+    assert bulk.json()["deleted_count"] == 2
+    assert get(client, f"{job}/candidates")["items"] == []
+    assert get(client, f"{job}/resume-batches")["items"] == []
+
+    with store.transaction() as db:
+        for table_row in db.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
+        ):
+            table = table_row["name"]
+            columns = {column["name"] for column in db.execute(f'PRAGMA table_info("{table}")')}
+            if {"job_id", "candidate_id"} <= columns:
+                for candidate_id in candidate_ids:
+                    assert db.execute(
+                        f'SELECT 1 FROM "{table}" WHERE (job_id, candidate_id) = (?, ?) LIMIT 1',
+                        (job.rsplit("/", 1)[-1], candidate_id),
+                    ).fetchone() is None
+
+
+def test_cannot_delete_resume_after_it_enters_scoring_history(clients):
+    client, store, _ = clients
+    job, draft = create(client, store)
+    approve(client, job, acknowledged(client, job, draft))
+    batch = upload(client, job, "clean")
+    assert run_once(store)
+    candidate_id = batch.json()["files"][0]["candidate_id"]
+    run_location = score(client, job)
+    assert run_once(store)
+    assert get(client, run_location)["status"] == "completed"
+
+    denied = client.request("DELETE", f"{job}/candidates", json={"candidate_ids": [candidate_id]})
+    assert denied.status_code == 409
+    assert denied.json()["code"] == "SCORING_HISTORY_EXISTS"
+    assert get(client, f"{job}/candidates/{candidate_id}")["candidate_id"] == candidate_id
+
+
+def test_resume_delete_requires_upload_access_and_waits_for_intake(clients):
+    client, store, _ = clients
+    job, draft = create(client, store)
+    approve(client, job, acknowledged(client, job, draft))
+    batch = upload(client, job, "clean")
+    candidate_id = batch.json()["files"][0]["candidate_id"]
+    job_id = job.rsplit("/", 1)[-1]
+    with store.transaction(write=True) as db:
+        db.execute("INSERT INTO actors VALUES ('other', 'workflow_bearer', 'other', NULL)")
+        db.execute("INSERT INTO job_permissions VALUES (?, 'other', 'read')", (job_id,))
+
+    other = TestClient(client.app, headers={"Authorization": "Bearer fixture-other"})
+    denied = other.request("DELETE", f"{job}/candidates", json={"candidate_ids": [candidate_id]})
+    assert denied.status_code == 403
+    assert get(client, f"{job}/candidates/{candidate_id}")["candidate_id"] == candidate_id
+
+    assert claim(store) is not None
+    blocked = client.request("DELETE", f"{job}/candidates", json={"candidate_ids": [candidate_id]})
+    assert blocked.status_code == 409
+    assert blocked.json()["code"] == "RESUME_PROCESSING"
+    assert get(client, f"{job}/candidates/{candidate_id}")["candidate_id"] == candidate_id
+
+
 @pytest.mark.parametrize("gate_floor", [0.5, 1.0])
 def test_duration_changes_mandatory_coverage_and_ranking_evidence(clients, monkeypatch, gate_floor):
     # With a floor of 1 the scores tie and mandatory coverage still decides the order.
@@ -312,6 +434,165 @@ def test_quarantine_replacement_and_job_authorization(clients):
     post(client, f"{job}/resume-batches", status=409, data={
         "profile_version": 1, "replacement_request_id": replacement["request_id"],
     }, files={"files": ("resume.txt", b"clean")})
+
+
+@pytest.mark.parametrize("failure_code", ["L2_AGENT_UNAVAILABLE_OR_INVALID_JSON", "L2_SCHEMA_VALIDATION_FAILED"])
+def test_l2_response_failures_are_retried_as_fresh_full_intake_runs(clients, monkeypatch, failure_code):
+    client, store, _ = clients
+    job, draft = create(client, store)
+    approve(client, job, acknowledged(client, job, draft))
+    original_normalize = intake.normalize_resume
+    calls = []
+
+    def normalize(path, *, model, candidate_id, show_progress, on_stage, on_forensics):
+        calls.append(candidate_id)
+        if len(calls) < 3:
+            on_stage("document_safety")
+            on_stage("injection_detection")
+            on_stage("extraction")
+            on_forensics({"issues": []})
+            return PipelineResult(
+                status="manual_review", stopped_at="L2_RESUME_AGENT", resume_sha256="x", events=[failure_code],
+            )
+        return original_normalize(
+            path, model=model, candidate_id=candidate_id, show_progress=show_progress,
+            on_stage=on_stage, on_forensics=on_forensics,
+        )
+
+    monkeypatch.setattr(intake, "normalize_resume", normalize)
+    upload(client, job, "auto_retry")
+    candidate = f"{job}/candidates/C-0001"
+
+    assert run_once(store)
+    waiting = get(client, candidate)
+    assert waiting["status"] == "processing" and waiting["stage"] == "queued"
+    assert not run_once(store), "A future automatic retry must not be claimed early."
+    with store.transaction(write=True) as db:
+        row = db.execute("SELECT automatic_retry_count, available_at FROM intake_attempts").fetchone()
+        assert (row["automatic_retry_count"], row["available_at"] is not None) == (1, True)
+        db.execute("UPDATE intake_attempts SET available_at = '2000-01-01T00:00:00+00:00'")
+
+    assert run_once(store)
+    with store.transaction(write=True) as db:
+        assert db.execute("SELECT automatic_retry_count FROM intake_attempts").fetchone()[0] == 2
+        db.execute("UPDATE intake_attempts SET available_at = '2000-01-01T00:00:00+00:00'")
+    assert run_once(store)
+
+    completed = get(client, candidate)
+    assert completed["status"] == "ready_to_score"
+    assert len(calls) == 3
+    with store.transaction() as db:
+        events = db.execute(
+            "SELECT event_type FROM audit_events WHERE job_id = ? ORDER BY event_no", (job.rsplit("/", 1)[-1],)
+        ).fetchall()
+        assert [event["event_type"] for event in events].count("intake_automatic_retry_scheduled") == 2
+
+
+def test_l2_retry_budget_exhaustion_holds_and_allows_manual_retry(clients, monkeypatch):
+    client, store, _ = clients
+    job, draft = create(client, store)
+    approve(client, job, acknowledged(client, job, draft))
+    calls = []
+
+    def unavailable(_path, *, candidate_id, on_stage, on_forensics, **_kwargs):
+        calls.append(candidate_id)
+        on_stage("extraction")
+        on_forensics({"issues": []})
+        return PipelineResult(
+            status="manual_review", stopped_at="L2_RESUME_AGENT", resume_sha256="x",
+            events=["L2_AGENT_UNAVAILABLE_OR_INVALID_JSON"],
+        )
+
+    monkeypatch.setattr(intake, "normalize_resume", unavailable)
+    upload(client, job, "always_unavailable")
+    candidate = f"{job}/candidates/C-0001"
+    for retry in range(4):
+        assert run_once(store)
+        if retry < 3:
+            with store.transaction(write=True) as db:
+                db.execute("UPDATE intake_attempts SET available_at = '2000-01-01T00:00:00+00:00'")
+
+    held = get(client, candidate)
+    assert held["status"] == "review_required"
+    assert held["hold_code"] == "L2_AUTOMATIC_RETRIES_EXHAUSTED"
+    assert held["actions"]["retry"]["allowed"] is True
+    assert len(calls) == 4
+    packet = get(client, f"{candidate}/intake-attempts/{held['attempt_id']}/audit")
+    assert packet["provenance"]["automatic_l2_retry_count"] == 3
+    assert packet["provenance"]["last_l2_failure_code"] == "L2_AGENT_UNAVAILABLE_OR_INVALID_JSON"
+    retried = post(client, f"{candidate}/intake-retries", json={
+        "expected_revision": held["revision"], "attempt_id": held["attempt_id"],
+    }).json()
+    assert retried["status"] == "processing"
+    with store.transaction() as db:
+        count = db.execute(
+            """SELECT automatic_retry_count FROM intake_attempts
+            WHERE job_id = ? AND candidate_id = ? AND attempt_id = ?""",
+            (job.rsplit("/", 1)[-1], "C-0001", retried["attempt_id"]),
+        ).fetchone()[0]
+        assert count == 0
+
+
+def test_l2_policy_violation_does_not_enter_automatic_retry_loop(clients, monkeypatch):
+    client, store, _ = clients
+    job, draft = create(client, store)
+    approve(client, job, acknowledged(client, job, draft))
+
+    def policy_failure(_path, *, on_stage, on_forensics, **_kwargs):
+        on_stage("extraction")
+        on_forensics({"issues": []})
+        return PipelineResult(
+            status="manual_review", stopped_at="L2_RESUME_AGENT", resume_sha256="x",
+            events=["L2_OUTPUT_POLICY_VIOLATION"],
+        )
+
+    monkeypatch.setattr(intake, "normalize_resume", policy_failure)
+    upload(client, job, "policy_failure")
+    assert run_once(store)
+    row = get(client, f"{job}/candidates/C-0001")
+    assert row["status"] == "review_required"
+    assert row["hold_code"] == "NO_USABLE_VERIFIED_PROFILE"
+    assert row["actions"]["retry"]["allowed"] is False
+
+
+def test_store_migrates_v1_intake_queue_for_automatic_retries(tmp_path):
+    path = tmp_path / "workflow.sqlite3"
+    db = sqlite3.connect(path)
+    db.executescript("""
+        CREATE TABLE intake_attempts (
+            job_id TEXT NOT NULL,
+            candidate_id TEXT NOT NULL,
+            attempt_id TEXT NOT NULL,
+            document_id TEXT NOT NULL,
+            prior_attempt_id TEXT,
+            trigger_kind TEXT NOT NULL,
+            requested_by TEXT NOT NULL,
+            state TEXT NOT NULL,
+            stage TEXT NOT NULL,
+            outcome TEXT,
+            overall_risk TEXT,
+            requires_review INTEGER NOT NULL DEFAULT 0,
+            hold_code TEXT,
+            retryable INTEGER NOT NULL DEFAULT 0,
+            error_json TEXT,
+            provenance_json TEXT,
+            created_at TEXT NOT NULL,
+            finished_at TEXT,
+            lease_token TEXT,
+            lease_until TEXT,
+            PRIMARY KEY (job_id, candidate_id, attempt_id)
+        );
+        CREATE INDEX intake_queue ON intake_attempts(state, lease_until, created_at);
+        PRAGMA user_version = 1;
+    """)
+    db.close()
+
+    Store(path).initialize()
+    db = sqlite3.connect(path)
+    columns = {row[1] for row in db.execute("PRAGMA table_info(intake_attempts)")}
+    assert {"available_at", "automatic_retry_count"} <= columns
+    assert db.execute("PRAGMA user_version").fetchone()[0] == 2
+    db.close()
 
 
 def test_expired_task_lease_is_recovered_and_fenced(clients):

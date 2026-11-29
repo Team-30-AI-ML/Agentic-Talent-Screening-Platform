@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
-import { ArrowRight, ArrowUpRight, FileCheck2, FileStack, FileUp, History, ListChecks, ShieldAlert, UsersRound, Zap } from "lucide-react";
+import { ArrowRight, ArrowUpRight, FileCheck2, FileStack, FileUp, History, ListChecks, ShieldAlert, Trash2, UsersRound, Zap } from "lucide-react";
 import { jobApi, jobKey, jobUrl, useCollection, useCommand, useJob, useRead } from "./api";
 import type { Batch, BatchDetail, Candidate, IntakeStatus, Job, ScorePlan } from "./models";
 import { IntakeAudit } from "./IntakeAudit";
@@ -113,6 +113,29 @@ function CandidateReview({ candidateId, onClose, onBatch }: {
   </Dialog>;
 }
 
+function DeleteResumes({ job, candidateIds, onClose, onDeleted }: {
+  job: Job; candidateIds: string[]; onClose: () => void; onDeleted: () => void;
+}) {
+  const command = useCommand(job.job_id);
+  return <Dialog title={`Delete ${plural(candidateIds.length, "resume")}?`}
+    description="This action cannot be undone." onClose={onClose} busy={command.pending}>
+    <div className="stack">
+      <p>Delete the selected resume files and their intake records from <strong>{job.role_title}</strong>?
+        Resumes with scoring history cannot be deleted. Job audit events remain.</p>
+      {candidateIds.length <= 5 && <p className="small muted code-text">{candidateIds.join(", ")}</p>}
+      <ErrorNotice error={command.error} />
+      <div className="dialog-actions">
+        <Button variant="secondary" disabled={command.pending} onClick={onClose}>Cancel</Button>
+        <Button variant="danger" busy={command.pending} onClick={async () => {
+          const result = await command.submit<{ deleted_count: number }>("DELETE",
+            `${jobApi(job.job_id)}/candidates`, { candidate_ids: candidateIds });
+          if (result) { onDeleted(); onClose(); }
+        }}><Trash2 size={16} /> Delete {candidateIds.length === 1 ? "resume" : "resumes"}</Button>
+      </div>
+    </div>
+  </Dialog>;
+}
+
 function BatchStatus({ batchId, onCandidate }: { batchId: string; onCandidate: (id: string) => void }) {
   const job = useJob();
   const batch = useRead<BatchDetail>([...jobKey(job.job_id), "batch", batchId],
@@ -167,6 +190,8 @@ export function Resumes() {
   const [filter, setFilter] = useState<IntakeStatus | "all">("all");
   const [batchId, setBatch] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState<ScorePlan | null>(null);
+  const [selectedCandidates, setSelectedCandidates] = useState<Set<string>>(new Set());
+  const [deleteTarget, setDeleteTarget] = useState<string[] | null>(null);
   const planQuery = useRead<ScorePlan>([...jobKey(job.job_id), "score-plan"], `${path}/score-plan`, () => 3500);
   const candidates = useCollection<Candidate>([...jobKey(job.job_id), "candidates", filter],
     `${path}/candidates${filter === "all" ? "" : `?status=${filter}`}`, true);
@@ -206,24 +231,46 @@ export function Resumes() {
     </div>
     <section className="panel">
       <div className="panel-heading toolbar"><div><h2>Candidates</h2><p>Screening uses blind candidate IDs.</p></div>
-        <select aria-label="Filter by intake status" value={filter} onChange={(event) => setFilter(event.target.value as typeof filter)}>
+        <div className="toolbar-controls">
+          {selectedCandidates.size > 0 && <Button variant="danger" onClick={() => setDeleteTarget([...selectedCandidates])}>
+            <Trash2 size={16} /> Delete selected ({selectedCandidates.size})
+          </Button>}
+          <select aria-label="Filter by intake status" value={filter} onChange={(event) => {
+            setFilter(event.target.value as typeof filter);
+            setSelectedCandidates(new Set());
+          }}>
           {intakeFilters.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
-        </select></div>
+          </select>
+        </div></div>
       {candidates.isPending ? <Loading>Loading candidates…</Loading> : candidates.isError
         ? <ErrorNotice error={candidates.error} retry={() => void candidates.refetch()} />
         : candidates.items.length === 0 ? <Empty icon={<UsersRound size={25} />} title={filter === "all" ? "No resumes yet" : "No matching candidates"}
           message={filter === "all" ? "Upload resumes to start document checks and evidence verification." : "Choose another intake status to see different candidates."}>
           {filter === "all" && uploadAllowed && <Button onClick={() => setSearch({ upload: "1" })}><FileUp size={16} /> Upload resumes</Button>}
         </Empty> : <div className="table-wrap"><table>
-          <thead><tr><th>Candidate</th><th>Intake status</th><th>Risk</th><th>Findings</th><th className="numeric">Action</th></tr></thead>
+          <thead><tr><th><span className="visually-hidden">Select</span></th><th>Candidate</th><th>Intake status</th><th>Risk</th><th>Findings</th><th className="numeric">Actions</th></tr></thead>
           <tbody>{candidates.items.map((row) => <tr key={row.candidate_id}>
+            <td><input type="checkbox" aria-label={`Select ${row.candidate_id} for deletion`}
+              checked={selectedCandidates.has(row.candidate_id)} disabled={!row.actions.delete_resume?.allowed}
+              onChange={(event) => setSelectedCandidates((current) => {
+                const next = new Set(current);
+                if (event.target.checked) next.add(row.candidate_id); else next.delete(row.candidate_id);
+                return next;
+              })} /></td>
             <td><Button variant="ghost" className="text-button code-text" onClick={() => selectCandidate(row.candidate_id)}>{row.candidate_id}</Button></td>
             <td><StateChip value={row.status} />{row.stage && <small className="cell-note">{stageLabels[row.stage] ?? humanize(row.stage)}</small>}</td>
             <td>{row.overall_risk ? <StateChip value={row.overall_risk} /> : "—"}</td>
             <td>{row.security_flags.length ? <Chip tone="amber">{plural(row.security_flags.length, "finding")}</Chip> : <span className="muted">—</span>}</td>
-            <td className="numeric"><Button variant="ghost" onClick={() => selectCandidate(row.candidate_id)}>
-              {row.status === "review_required" ? "Review" : "Details"} <ArrowUpRight size={15} />
-            </Button></td>
+            <td className="numeric"><div className="toolbar-controls align-right">
+              <Button variant="ghost" onClick={() => selectCandidate(row.candidate_id)}>
+                {row.status === "review_required" ? "Review" : "Details"} <ArrowUpRight size={15} />
+              </Button>
+              <Button variant="danger" className="icon-button" aria-label={`Delete ${row.candidate_id}`}
+                title={row.actions.delete_resume?.allowed ? "Delete resume" : actionReason(row.actions.delete_resume?.reason_code)}
+                disabled={!row.actions.delete_resume?.allowed} onClick={() => setDeleteTarget([row.candidate_id])}>
+                <Trash2 size={16} />
+              </Button>
+            </div></td>
           </tr>)}</tbody></table></div>}
       <LoadMore query={candidates} />
     </section>
@@ -247,6 +294,8 @@ export function Resumes() {
     {uploadOpen && uploadAllowed && <Dialog title="Upload resumes" description="Confirm the job and requirements version before adding files."
       onClose={() => setSearch({})}><ResumeUpload job={job} onSubmitted={showBatch} /></Dialog>}
     {candidateId && <CandidateReview key={candidateId} candidateId={candidateId} onClose={() => setSearch({})} onBatch={showBatch} />}
+    {deleteTarget && <DeleteResumes job={job} candidateIds={deleteTarget} onClose={() => setDeleteTarget(null)}
+      onDeleted={() => setSelectedCandidates(new Set())} />}
     {confirmation && <ConfirmScore plan={confirmation} onClose={() => setConfirmation(null)} refresh={async () => {
       const updated = await planQuery.refetch();
       if (updated.data) setConfirmation(updated.data);

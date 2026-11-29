@@ -14,9 +14,10 @@ The initial deployment uses server-configured bearer tokens mapped to HR actors.
 |---|---|
 | `GET /api/v1/jobs` | List accessible jobs with their title, draft state, and active profile version. |
 | `POST /api/v1/jobs` | Multipart `file`: one UTF-8 TXT or text-based PDF job description (JD), up to 10 MiB. `202` → job summary; `Location` points to `J/requirement-draft` for progress. |
+| `DELETE J` | Owner only. Permanently deletes the job and all job-scoped data, including resumes, workflow history, rankings, shortlists, audit events, and idempotency records. Returns `200` with `{job_id, deleted: true}`. Returns `409` while a workflow task is running. |
 | `GET J` | Get the workspace summary and references needed to open or refresh its tabs. |
 
-The workspace returns `job_id`, `role_title` (from the active profile or, before approval, the draft), `draft` (status and link), `active_profile` (`profile_id` and `version`, or `null`), `latest_scoring_run_id`, `current_ranking_id`, `latest_ranking_id`, `current_proposal_id`, and `last_approved_shortlist_id`. Unavailable fields are `null`. Action availability is keyed by action name, with `{allowed, reason_code}` for each action; for example, `upload_resumes` is disabled with `REQUIREMENTS_NOT_APPROVED` before v1. Mutations enforce the same checks.
+The workspace returns `job_id`, `role_title` (from the active profile or, before approval, the draft), `draft` (status and link), `active_profile` (`profile_id` and `version`, or `null`), `latest_scoring_run_id`, `current_ranking_id`, `latest_ranking_id`, `current_proposal_id`, and `last_approved_shortlist_id`. Unavailable fields are `null`. Action availability is keyed by action name, with `{allowed, reason_code}` for each action; for example, `upload_resumes` is disabled with `REQUIREMENTS_NOT_APPROVED` before v1. `delete_job` is available only to the owner. Mutations enforce the same checks.
 
 `ranking_state` is `none` before the first published ranking, `current` when a published ranking matches the active scoring basis, and `rescore_required` when a previous ranking exists but its basis is stale. In the last case `current_ranking_id` is `null` and `latest_ranking_id` still links to historical results. A current ranking describes the pool captured by its run; check the score plan for newly ready work.
 
@@ -51,6 +52,7 @@ Drafting never approves the profile. Inferred and model-suggested criteria start
 | `GET J/resume-batches` | List batches in this pool with submitted time, status counts, and detail links. |
 | `GET J/resume-batches/{batch_id}` | Poll original submissions by upload position. Each row returns `candidate_id`, `attempt_id`, processing stage or terminal status, and safe issue codes. One file's intake failure does not stop the others. |
 | `GET J/candidates` | List current applicant records with optional `status` filter. Each row shows blind ID, current attempt, status, risk and flag summary, and available actions; no identifying filenames. Unranked results can link here by candidate. |
+| `DELETE J/candidates` | `{candidate_ids: [C-0001, ...]}` deletes 1–32 resumes in one atomic request. Requires upload permission. Deletion is blocked with `409` while intake is running or after a candidate enters a scoring run; this preserves scoring and shortlist history. The response lists deleted IDs. The job audit chain records the deletion without resume content. |
 | `GET J/candidates/{candidate_id}` | Get the current attempt summary and progress, `revision`, hold reason if present, latest review disposition, any open `replacement_request_id`, and available actions. |
 | `GET J/candidates/{candidate_id}/intake-attempts/{attempt_id}/audit` | Authorized review packet for an exact attempt: verified facts and bounded cited evidence, separately from security/exclusion findings, processing issues, provenance, and disposition history. |
 | `GET J/candidates/{candidate_id}/intake-attempts/{attempt_id}/excerpts/{span_id}` | Authorized, access-logged read of a bounded controlled excerpt with page/location, when retained and permitted. Use links from the audit packet; no raw file or full span index. |
@@ -58,7 +60,7 @@ Drafting never approves the profile. Inferred and model-suggested criteria start
 | `POST J/candidates/{candidate_id}/intake-retries` | `{expected_revision, attempt_id}`. `202` → new attempt on the same file and blind ID, only for a retryable hold without a usable profile. Poll the candidate, which references the new attempt. |
 | `POST J/candidates/{candidate_id}/replacement-requests` | `{expected_revision, attempt_id}`. `201` → open replacement request ID for a quarantined file or a hold without a usable profile. Reuse that ID when uploading a replacement. |
 
-`processing` rows expose `stage: queued | document_safety | injection_detection | extraction | evidence_verification` as work advances. Terminal UI states map to intake as follows:
+`processing` rows expose `stage: queued | document_safety | injection_detection | extraction | evidence_verification` as work advances. A transient L2 unavailable, invalid-JSON, or schema-invalid response is automatically requeued up to three times one minute apart; it remains a normal `processing` row at `queued` while waiting, with no new client fields. Terminal UI states map to intake as follows:
 
 | API status | Conditions |
 |---|---|
@@ -71,6 +73,8 @@ Upload limits are 32 files, 10 MiB per file, and 32 MiB of file data per batch. 
 The audit packet identifies the blind candidate, attempt, document hash, intake outcome and stopping layer, overall risk, finding category/layer/risk, cited span IDs and page/location, and whether content was excluded. Include relevant model/schema versions and safe failure summaries. Findings without a retained span have no excerpt link.
 
 The same authorized HR user who uploaded the file may clear its hold. Both dispositions apply to the current held attempt and record actor, reason, and timestamp. Clearance additionally requires a usable Verified Profile and changes only eligibility; it leaves the facts, exclusions, and flags intact. A retry or replacement creates a fresh attempt on the same blind candidate ID without inheriting clearance. A replacement upload consumes an open request for the current attempt once. Original attempts and review records remain attributable. The replacement request records that a file is needed; no candidate notification channel is assumed.
+
+An automatic L2 retry budget exhaustion is held as `L2_AUTOMATIC_RETRIES_EXHAUSTED`, with the existing same-file retry and replacement actions available.
 
 ## 4. Score and review rankings
 
