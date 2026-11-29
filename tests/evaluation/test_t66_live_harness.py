@@ -91,7 +91,8 @@ def http(monkeypatch):
 
     def install(fake):
         monkeypatch.setattr(llm, "requests", types.SimpleNamespace(
-            post=fake.post, RequestException=requests.RequestException, HTTPError=requests.HTTPError))
+            post=fake.post, RequestException=requests.RequestException, HTTPError=requests.HTTPError,
+            Timeout=requests.Timeout))  # the intake team's llm.py now tells a timeout from other network errors
         monkeypatch.setattr(llm.time, "sleep", lambda *_: None)
         return fake
     return install

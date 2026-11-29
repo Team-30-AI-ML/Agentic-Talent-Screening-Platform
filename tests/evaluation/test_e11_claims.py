@@ -172,16 +172,39 @@ def test_planted_faults_in_a_profile_and_in_raw_l2_are_all_caught():
     prof = {c.claim_id: c.failure for c in ev.checks if c.source == "profile"}
     raw = {c.claim_id: c.failure for c in ev.checks if c.source == "l2_raw"}
     assert prof == {"c1": None, "c2": "NOT_SUPPORTED", "c3": "SPAN_NOT_VISIBLE", "c4": "QUOTE_NOT_IN_SPAN"}
-    assert raw == {"c1": None, "c2": "QUOTE_NOT_IN_SPAN", "c3": "SPAN_NOT_VISIBLE", "c4": "SPAN_MISSING"}
+    assert raw == {"c1": None, "c2": "NOT_SUPPORTED", "c3": "SPAN_NOT_VISIBLE", "c4": "SPAN_MISSING"}  # L2 has no quote
     summary = cit.summarize_citations(ev.checks, min_n=2)
     assert summary["overall"]["status"] == "fail" and summary["overall"]["value"] == 0.25
     assert summary["overall"]["failures"] == {"NOT_SUPPORTED": 1, "QUOTE_NOT_IN_SPAN": 1, "SPAN_NOT_VISIBLE": 1}
     assert summary["by_source"]["l2_raw"]["n"] == 4  # context only: not part of the headline
 
 
+def test_raw_l2_paraphrase_and_multi_span_support_are_not_quote_failures():
+    """Review (PR #10): L2 gives no quote, so its value must not be required verbatim in each cited span.
+    A reordered paraphrase, and a claim only the union of two cited spans supports, both pass; span checks stay."""
+    l2 = AgentOutput(proposed_claims=[
+        ProposedClaim(claim_id="c1", kind="skill", value="FastAPI and Python", source_span_ids=["p1:s0002"]),
+        ProposedClaim(claim_id="c2", kind="experience", value="Brightwave Backend Engineer, Python, Docker",
+                      source_span_ids=["p1:s0003", "p1:s0002"]),
+        ProposedClaim(claim_id="c3", kind="skill", value="Kubernetes", source_span_ids=["p1:s0002"]),  # unsupported
+        ProposedClaim(claim_id="c4", kind="skill", value="Redis", source_span_ids=["p1:s0004"])],  # excluded span
+        extraction_quality={"confidence": 0.5})
+    ev = evaluate_record("S-1", REPORT, ["p1:s0004"], None, l2)
+    raw = [(c.claim_id, c.span_id, c.failure) for c in ev.checks if c.source == "l2_raw"]
+    assert raw == [("c1", "p1:s0002", None), ("c2", "p1:s0003", None), ("c2", "p1:s0002", None),
+                   ("c3", "p1:s0002", "NOT_SUPPORTED"), ("c4", "p1:s0004", "SPAN_EXCLUDED")]
+    assert not any(c.failure in ("QUOTE_NOT_IN_SPAN", "QUOTE_EMPTY") for c in ev.checks)
+    # a source that does carry a quote keeps the strict quote checks
+    assert cit.check_citation("Python", "p1:s0002", "", SPANS, source="profile", unit_id="f").failure == "QUOTE_EMPTY"
+    assert cit.check_citation("Python", "p1:s0002", None, SPANS, source="l2_raw", unit_id="f",
+                              quote_required=False).ok
+    assert cit.check_citation("Python", "p1:s0002", "Python and Haskell", SPANS, source="l2_raw", unit_id="f",
+                              quote_required=False).failure == "QUOTE_NOT_IN_SPAN"
+
+
 def test_a_broken_l3_that_accepts_everything_is_caught_end_to_end(tmp_path, monkeypatch):
     """Swap L3 for one that verifies every claim with a made-up quote. The metric must see the damage."""
-    def lenient(agent_output, forensic_report, excluded, blind_id):
+    def lenient(agent_output, forensic_report, excluded, blind_id, **_kw):  # the hook now also passes support_verifier
         facts = [VerifiedFact(fact_id=c.claim_id, kind=c.kind, statement=c.value, evidence_level="E4",
                               source_spans=[VerifiedSpan(span_id=c.source_span_ids[0], quote="we made this up")])
                  for c in agent_output.proposed_claims]
@@ -371,7 +394,7 @@ def test_hallucinated_l2_claims_are_dropped_by_l3_and_seen_in_the_raw_audit(tmp_
                        model=FREE)
     res = json.loads((d / "results.json").read_text())
     assert res["intake"]["l3_rejections_by_code"].get("CLAIM_NOT_ENTAILED", 0) >= 3
-    assert res["citation"]["by_source"]["l2_raw"]["failures"].get("QUOTE_NOT_IN_SPAN", 0) >= 3
+    assert res["citation"]["by_source"]["l2_raw"]["failures"].get("NOT_SUPPORTED", 0) >= 3
     assert res["citation"]["by_source"]["profile"]["value"] == 1.0  # none of it reached the profile
 
 
