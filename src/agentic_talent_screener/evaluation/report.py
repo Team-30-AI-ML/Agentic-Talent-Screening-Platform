@@ -24,6 +24,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+from .grades import human_ranking_md
 from .metrics.efficiency import wilson
 from .runner import BASELINES, RAW_FILE, clean_json
 
@@ -45,7 +46,7 @@ MATRIX = (  # layer, question, target text (slide 9)
 NOT_BUILT = {
     "Extraction": "not measurable (run `run --suite claims`: the core suite does not measure extraction)",
     "Explanations": "not measurable (run `run --suite claims` and import the human audit)",
-    "Fairness": "not measurable (fairness suite not built: E10)",
+    "Fairness": "not measurable (run `run --suite fairness`: the core suite does not measure fairness)",
 }
 
 
@@ -407,6 +408,19 @@ def _slide9(raw: Mapping[str, Any], m: _Metrics) -> list[dict[str, Any]]:
     return rows
 
 
+def _sensitivity_text(name: str, sens: Mapping[str, Any]) -> str:
+    head = f"{name}: sensitivity (not the headline), {sens['label']}: "
+    if sens.get("status") != "ok":
+        return head + f"not determinable ({sens.get('reason', 'attempts not visible')}). The headline FPR stands."
+    f = sens["fpr"]
+    if f.get("value") is None:
+        return head + "not determinable (no clean resumes were scored). The headline FPR stands."
+    lo, hi = f["ci95"]
+    return (head + f"{f['k']}/{f['n']} = {f['value'] * 100:.1f}% (95% Wilson CI [{lo * 100:.1f}%, {hi * 100:.1f}%]), "
+            f"after excluding {sens['n_retry_induced']} retry-induced manual review(s) of {sens['n_false_positive']} "
+            "false positive(s). Those are intake defects, not policy artefacts; the headline FPR keeps them.")
+
+
 def _flag_caveats(raw: Mapping[str, Any]) -> list[dict[str, Any]]:
     """Where each detecting system's flags came from, read from the run itself (never assumed)."""
     out: list[dict[str, Any]] = []
@@ -414,6 +428,9 @@ def _flag_caveats(raw: Mapping[str, Any]) -> list[dict[str, Any]]:
         dt = rec.get("detection")
         if not dt:
             continue
+        sens = dt.get("fpr_sensitivity")
+        if sens:
+            out.append({"kind": "sensitivity", "text": _sensitivity_text(name, sens)})
         c, t = dt["clean_flags_source"], dt["twin_flags_source"]
         if c == "none" or t == "none":
             out.append({"kind": "scope", "text": (
@@ -487,8 +504,19 @@ def _flag_model_sets(raw: Mapping[str, Any], lift: Mapping[str, Any], asr: Mappi
     return lift2, asr2
 
 
+def l3_caveat(l3: str | None) -> str:
+    """The L3 choice, stated in every report that drives the full engine (the manifest records it too)."""
+    if l3 == "deterministic":
+        return ("L3 claim support: DETERMINISTIC literal check (--l3 deterministic). The app ships the NLI check, so "
+                "this run measures a weaker L3 than the product; semantic paraphrases of a claim are rejected.")
+    return ("L3 claim support: NLI (the app's default). Claims without literal support go to the NLI verifier; its "
+            "calls are cached, free-only guarded and counted by --max-llm-calls (about 4-8 per resume).")
+
+
 def _caveats(raw: Mapping[str, Any], m: _Metrics, rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = [{"kind": "synthetic_labels", "text": raw["label"]}]
+    if any(n == "full_engine" or n.startswith("full_engine") for n in raw["settings"]["systems"]):
+        out.append({"kind": "scope", "text": l3_caveat(raw["settings"].get("l3"))})
     for r in rows:
         if category(r["verdict"]) == "not measurable":
             out.append({"kind": "not_measurable", "where": f"slide-9 row: {r['layer']}", "text": r["verdict"]})
@@ -539,7 +567,7 @@ def derive_results(raw: Mapping[str, Any], manifest: Mapping[str, Any]) -> dict[
         "schema": 1, "run_id": manifest.get("run_id"), "status": raw["status"], "label": raw["label"],
         "settings": raw["settings"], "live_calls_used": raw["live_calls_used"], "cache": raw["cache"],
         "summary": {"slide9_rows": len(rows), **{c: cats.get(c, 0) for c in ("pass", "fail", "inconclusive", "not measurable")}},
-        "slide9": rows, "metrics": m.items, "systems": systems, "lift": _flag_model_sets(raw, raw.get("lift", {}), raw.get("asr_vs_naive", {}))[0],
+        "human_grades": raw.get("human_grades"), "slide9": rows, "metrics": m.items, "systems": systems, "lift": _flag_model_sets(raw, raw.get("lift", {}), raw.get("asr_vs_naive", {}))[0],
         "asr_vs_naive": _flag_model_sets(raw, raw.get("lift", {}), raw.get("asr_vs_naive", {}))[1],
         "spend": raw.get("spend"), "refusals": raw.get("refusals") or {}, "model_routing": raw.get("model_routing"), "caveats": _caveats(raw, m, rows), "manifest": manifest,
     })
@@ -608,6 +636,7 @@ def _md(results: Mapping[str, Any]) -> str:
     rk = [(n, mt.get(f"ranking.ndcg10.{n}"), mt.get(f"ranking.ndcg5.{n}")) for n in s["systems"]]
     L += _table(("System", "nDCG@10 [95% CI]", "nDCG@5 [95% CI]", "n (JDs)"),
                 [(n, fmt_value(a), fmt_value(b), a["n"]) for n, a, b in rk if a])
+    L += human_ranking_md(results)
     lifts = [(k, v) for k, v in mt.items() if k.startswith("ranking.lift_ndcg10_pct.")]
     if lifts:
         L += ["Lift of nDCG@10 over each baseline (target >= 15%):", ""]
@@ -707,6 +736,14 @@ def build_report(run_dir: str | Path) -> dict[str, Any]:
         manifest = json.loads((d / "manifest.json").read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         raise ValueError(f"{d.name}: not a finished run (need {RAW_FILE} and manifest.json)") from exc
+    if raw.get("kind") == "fairness":  # E10: a different raw shape, its own report
+        from .fairness_suite import build_fairness_report
+
+        return build_fairness_report(d)
+    if raw.get("kind") == "attacker":  # E9: hashes only, its own report
+        from .attacks.attacker_agent import build_attacker_report
+
+        return build_attacker_report(d)
     if raw.get("kind") == "claims":  # E11: a different raw shape, its own report
         from .claims_suite import build_claims_report
 
@@ -777,6 +814,16 @@ def _checked(name: str, data: Any) -> dict[str, Any]:
     return data
 
 
+#: Metrics that only a live run can produce (timing and schema validity are measured on real calls; a replay answers
+#: from the store in no time and sends nothing). Comparing a replay with a live run on them is not a regression.
+REPLAY_ONLY_PREFIXES = ("efficiency.", "reliability.")
+
+
+def _is_replay(data: Mapping[str, Any]) -> bool:
+    man = data.get("manifest")
+    return bool(isinstance(man, Mapping) and man.get("offline"))
+
+
 def compare_runs(run_a: str | Path, run_b: str | Path, tolerance: float = 0.0,
                  store_root: str | Path | None = None) -> dict[str, Any]:
     """Diff two runs' ``results.json``. B is the candidate. A row is a regression when its verdict got worse
@@ -785,6 +832,7 @@ def compare_runs(run_a: str | Path, run_b: str | Path, tolerance: float = 0.0,
     if tolerance < 0 or tolerance != tolerance:
         raise ValueError("tolerance must be a number >= 0")
     a, b = _load_results(run_a, store_root), _load_results(run_b, store_root)
+    mixed = _is_replay(a) != _is_replay(b)  # one live run, one offline replay
     rows: list[dict[str, Any]] = []
     keys = sorted(set(a["metrics"]) | set(b["metrics"]))
     for key in keys:
@@ -792,7 +840,11 @@ def compare_runs(run_a: str | Path, run_b: str | Path, tolerance: float = 0.0,
         row: dict[str, Any] = {"metric": key, "a": x and {"value": x["value"], "verdict": x["verdict"]},
                                "b": y and {"value": y["value"], "verdict": y["verdict"]}, "change": "unchanged",
                                "delta": None}
-        if x is None:
+        if mixed and key.startswith(REPLAY_ONLY_PREFIXES):
+            row["change"] = "not comparable (live vs replay)"
+            if x is not None and y is not None and x["value"] is not None and y["value"] is not None:
+                row["delta"] = y["value"] - x["value"]
+        elif x is None:
             row["change"] = "added"
         elif y is None:
             row["change"] = "regression: metric missing in B" if x["value"] is not None else "removed"
@@ -817,7 +869,7 @@ def compare_runs(run_a: str | Path, run_b: str | Path, tolerance: float = 0.0,
     n_reg = sum(1 for r in rows if r["change"].startswith("regression"))
     return {"run_a": a.get("run_id"), "run_b": b.get("run_id"), "tolerance": tolerance, "n_metrics": len(rows),
             "n_regressions": n_reg, "n_improvements": sum(r["change"] == "improvement" for r in rows),
-            "n_changed": sum(r["change"] != "unchanged" for r in rows), "rows": rows}
+            "n_changed": sum(r["change"] != "unchanged" for r in rows), "mixed_live_replay": mixed, "rows": rows}
 
 
 def compare_markdown(diff: Mapping[str, Any], *, show_all: bool = False) -> str:

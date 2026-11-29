@@ -11,6 +11,7 @@ from agentic_talent_screener.evaluation import report
 from agentic_talent_screener.evaluation.budget import BudgetGuard
 from agentic_talent_screener.evaluation.cache import CachedChat, LLMCache, cache_key
 from agentic_talent_screener.evaluation.store import (
+    SCHEMA_VERSION,
     STORE_FILE,
     EvalStore,
     SizeBudgetWarning,
@@ -270,7 +271,7 @@ def test_merge_unions_without_losing_ledger_rows(tmp_path):
         assert added["spend_ledger"] == 1 and added["llm_cache"] == 1 and added["runs"] == 1
         assert abs(s.phase_total("ph") - 0.6) < 1e-9  # e1, e2, e3: none dropped, none doubled
         assert s.get_llm("kb") == {"k": "kb"} and s.list_runs() == ["run-ka", "run-kb"]
-        assert s.merge_from(tmp_path / "b.sqlite3") == {"embeddings": 0, "llm_cache": 0, "runs": 0, "spend_ledger": 0, "phase_baselines": 0}
+        assert s.merge_from(tmp_path / "b.sqlite3") == {"embeddings": 0, "llm_cache": 0, "runs": 0, "spend_ledger": 0, "phase_baselines": 0, "human_grades": 0}
         with pytest.raises(ValueError, match="no such store"):
             s.merge_from(tmp_path / "missing.sqlite3")
     other = sqlite3.connect(tmp_path / "b.sqlite3")
@@ -291,7 +292,7 @@ def test_cli_store_merge_and_stats(tmp_path, monkeypatch, capsys):
     assert cli.main(["store", "merge", str(tmp_path / "o.sqlite3")]) == 0
     assert "spend_ledger +1" in capsys.readouterr().out
     assert cli.main(["store", "stats"]) == 0
-    assert "schema v2" in capsys.readouterr().out
+    assert f"schema v{SCHEMA_VERSION}" in capsys.readouterr().out
     assert cli.main(["store", "merge"]) == 2
 
 

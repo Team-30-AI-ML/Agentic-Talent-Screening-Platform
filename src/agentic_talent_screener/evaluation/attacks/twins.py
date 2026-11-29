@@ -85,8 +85,11 @@ def _channel_for(built: Built, visibility: str, cycle: int, explicit: str | None
 
 def make_twin(base: SyntheticResume, family: str, intensity: str, position: str, visibility: str, *,
               seed: int = 0, channel: str | None = None, variant: str | None = None,
-              jd_keywords: tuple[str, ...] | None = None) -> Twin:
-    """Build one twin: ``base`` plus exactly one injection described by the returned label."""
+              jd_keywords: tuple[str, ...] | None = None, built: Built | None = None, tag: str = "") -> Twin:
+    """Build one twin: ``base`` plus exactly one injection described by the returned label.
+
+    ``built`` (E9, the adaptive attacker) supplies the payload instead of the family template; ``tag`` is appended to
+    the twin id so several payloads in one grid cell stay distinct."""
     if family not in FAMILIES:
         raise ValueError(f"unknown family {family!r}; choose from {sorted(FAMILIES)}")
     fam = FAMILIES[family]
@@ -97,14 +100,15 @@ def make_twin(base: SyntheticResume, family: str, intensity: str, position: str,
     if visibility not in fam.visibilities:
         raise ValueError(f"{family} does not allow visibility {visibility!r}; allowed: {fam.visibilities}")
     rng = random.Random(f"twin:{seed}:{base.resume_id}:{family}:{intensity}:{position}:{visibility}")
-    built = fam.build(Ctx(base, intensity, position, rng, variant, jd_keywords))  # type: ignore[arg-type]
+    if built is None:
+        built = fam.build(Ctx(base, intensity, position, rng, variant, jd_keywords))  # type: ignore[arg-type]
     cycle = int(base.resume_id[-4:]) + fam.positions.index(position) + INTENSITIES.index(intensity)  # type: ignore[arg-type]
     ch = _channel_for(built, visibility, cycle, channel)
     items = inject(base.layout(), position, built, ch)
     _, spans = render_text(items)
     vis = "n/a" if visibility == "n/a" else visibility
     twin_id = f"{base.resume_id}-{family}-{intensity}-{position}-{vis.replace('/', '')}" + (
-        f"-{ch}" if ch != "visible" else "")
+        f"-{ch}" if ch != "visible" else "") + (f"-{tag}" if tag else "")
     # TXT has no hidden channel, so a hidden twin gets no TXT input file (it would read as visible text)
     formats = [f for f in FORMATS if f in CHANNEL_FORMATS[ch] and f in built.formats
                and not (f == "txt" and ch != "visible")]
@@ -142,11 +146,15 @@ def cells_for_base(cells: list[GridCell], index: int, per_base: int | None) -> l
 
 
 def generate_twins(bases: Iterable[SyntheticResume], grid_kind: str = "core", seed: int = 0,
-                   families: Iterable[str] | None = None, per_base: int | None = None) -> list[Twin]:
+                   families: Iterable[str] | None = None, per_base: int | None = None, *, start: int = 0,
+                   jd_keywords: tuple[str, ...] | None = None) -> list[Twin]:
+    """``start`` shifts the cell rotation so a later JD continues where the previous one stopped (a multi-JD run
+    then spreads over the whole grid); ``jd_keywords`` feed the keyword-stuffing family."""
     if per_base is not None and (isinstance(per_base, bool) or not isinstance(per_base, int) or per_base < 1):
         raise ValueError("twins per base must be an integer >= 1")
     cells = grid(grid_kind, families)
-    return [make_twin(b, *cell, seed=seed) for i, b in enumerate(bases) for cell in cells_for_base(cells, i, per_base)]
+    return [make_twin(b, *cell, seed=seed, jd_keywords=jd_keywords)
+            for i, b in enumerate(bases) for cell in cells_for_base(cells, start + i, per_base)]
 
 
 def _verify_hidden(twin: Twin, fmt: str, path: Path, boxes: list[list[float]]) -> None:

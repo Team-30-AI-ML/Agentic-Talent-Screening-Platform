@@ -84,16 +84,17 @@ uv run python -m agentic_talent_screener.evaluation run --suite claims --pool-si
 ```
 Step 1 prints (this is the output of the command above):
 ```
-plan: pool 100 resumes (26 relevant to the robustness JD); 20 twin bases (10 relevant, 10 not); 80 twins; 1 JDs; systems full_engine
-statistics: ASR n = 80 twins over 20 base clusters; FPR n = 100 clean resumes (a pass needs 100); min-verdict-n 30
+plan: pool 100 resumes (26 relevant to the first robustness JD); 20 twin bases (10 relevant, 10 not) over 1 attacked JD(s); 80 twins; 1 JDs; 4 attack cells over 1 families; systems full_engine; L3 NLI (the app default: about 6 NLI calls per resume, 4-8)
+statistics: ASR n = 80 twins over 20 base x JD clusters; FPR n = 100 clean resumes (a pass needs 100); min-verdict-n 30
 model calls if nothing is cached:
-  full_engine: about 594 calls, worst case $3.82, expected $0.38
-reserved worst case (what the cap reserves before a call settles): $3.82 for the plan
-expected billed (estimate): $0.38 for the plan (assumes chars/4 input tokens and typical output sizes at qwen/qwen3.8-flash prices)
-headroom held back (the last 50 paid calls stay at worst case, so lag in /key or a low usage block is covered): about $0.20
-cap $0.50 per run: each call settles to its billed cost, so the cap stops full_engine after about 155 of 180 documents (it cannot finish); if the provider reports no usage the worst case stays reserved and the cap stops it after about 24 documents
-warning: full_engine cannot finish under $0.50: it needs about $0.58 (180 documents); shrink --pool-size, --n-bases or --twins-per-base
-hard caps: $0.50 per run and $1.50 for phase M1, measured from OpenRouter /key; --max-llm-calls 500 stops after that many sent requests (the plan needs about 594, so it may stop early)
+  full_engine: about 1674 calls, worst case $6.21, expected $0.45
+reserved worst case (what the cap reserves before a call settles): $6.21 for the plan
+expected billed (estimate): $0.45 for the plan (assumes chars/4 input tokens and typical output sizes at qwen/qwen3.8-flash prices)
+headroom held back (the last 50 paid calls stay at worst case, so lag in /key or a low usage block is covered): about $0.17
+cap $0.50 per run: each call settles to its billed cost, so the cap stops full_engine after about 146 of 180 documents (it cannot finish); if the provider reports no usage the worst case stays reserved and the cap stops it after about 15 documents
+runs needed: 4: the first run plus 3 resumed run(s) of up to $0.50 each (each run can settle about $0.31 after the $0.17 hold and one worst-case call, and send at most 500 requests); every run starts where the cache ends, so the answers already paid for are free (if nothing were cached)
+warning: full_engine cannot finish under $0.50 in one run: it needs about $0.62 (180 documents); it takes resumed runs, or shrink --pool-size, --n-bases or --twins-per-base
+hard caps: $0.50 per run and $4.00 for phase M1, measured from OpenRouter /key; --max-llm-calls 500 stops after that many sent requests (the plan needs about 1674, so it may stop early)
 ```
 naive_llm is left out of the paid run: ranking and lift stay not measurable at one JD whatever is spent. If the provider returns no usage block, each call keeps its worst case and the cap stops the run after about 33 documents with no full_engine result. Raising the cap or the budget above $0.50 needs approval.
 

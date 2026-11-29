@@ -123,7 +123,17 @@ def _m2(c: sqlite3.Connection) -> None:
         c.execute(stmt)
 
 
-MIGRATIONS: list[Callable[[sqlite3.Connection], None]] = [_m1, _m2]
+def _m3(c: sqlite3.Connection) -> None:
+    """M2-5b (R44): human relevance grades per (JD, candidate) pair. Ids are synthetic-pool ids, not PII. Re-importing
+    a sheet replaces its rows (INSERT OR REPLACE by pair_id), so the import is re-runnable."""
+    c.execute(
+        """CREATE TABLE human_grades (
+        pair_id TEXT PRIMARY KEY, jd_id TEXT NOT NULL, candidate_id TEXT NOT NULL,
+        grader_1 INTEGER CHECK (grader_1 BETWEEN 0 AND 3), grader_2 INTEGER CHECK (grader_2 BETWEEN 0 AND 3),
+        agreed INTEGER CHECK (agreed BETWEEN 0 AND 3), notes TEXT NOT NULL, imported_at TEXT NOT NULL) WITHOUT ROWID""")
+
+
+MIGRATIONS: list[Callable[[sqlite3.Connection], None]] = [_m1, _m2, _m3]
 SCHEMA_VERSION = len(MIGRATIONS)
 
 
@@ -255,6 +265,23 @@ class EvalStore:
         except ValueError:
             return None
 
+    # --- human grades (R44) -------------------------------------------------------------------------------
+    def put_human_grades(self, rows: list[dict[str, Any]]) -> None:
+        """Replace the rows for these pair ids in one transaction (all or nothing)."""
+        assert_storable(synthetic=True, texts=[r["notes"] for r in rows])
+        at = now_iso()
+        with self._lock, self.batch():
+            for r in rows:
+                self.conn.execute("INSERT OR REPLACE INTO human_grades VALUES (?,?,?,?,?,?,?,?)",
+                                  (r["pair_id"], r["jd_id"], r["candidate_id"], r["grader_1"], r["grader_2"],
+                                   r["agreed"], r["notes"], at))
+
+    def human_grades(self) -> list[dict[str, Any]]:
+        keys = ("pair_id", "jd_id", "candidate_id", "grader_1", "grader_2", "agreed", "notes")
+        with self._lock:
+            cur = self.conn.execute(f"SELECT {', '.join(keys)} FROM human_grades ORDER BY pair_id")
+            return [dict(zip(keys, r, strict=True)) for r in cur]
+
     # --- runs ---------------------------------------------------------------------------------------------
     def put_run(self, run_id: str, manifest: dict[str, Any], results: dict[str, Any], git_sha: str, *,
                 synthetic: bool = False, created_at: str | None = None) -> None:
@@ -342,7 +369,8 @@ class EvalStore:
     _SCAN_COLUMNS = {
         "embeddings": "model_id, text_sha256", "llm_cache": "key, model, schema_name, response",
         "runs": "run_id, manifest, results, git_sha",
-        "spend_ledger": "entry_id, run_id, model, phase", "phase_baselines": "phase, key_fp"}
+        "spend_ledger": "entry_id, run_id, model, phase", "phase_baselines": "phase, key_fp",
+        "human_grades": "pair_id, notes"}
 
     def _scan_incoming(self) -> None:
         """Run ``assert_storable`` over every text column of the attached ``other`` store (raises StoreRefused)."""
@@ -357,12 +385,19 @@ class EvalStore:
         other_path = Path(other).resolve()
         if not other_path.is_file():
             raise ValueError(f"no such store: {other}")
+        if other_path == self.path.resolve():
+            raise ValueError("cannot merge a store into itself")
         with self._lock:
-            probe = sqlite3.connect(str(other_path))
+            probe = sqlite3.connect(f"file:{other_path.as_posix()}?mode=ro", uri=True)
             try:
                 version = probe.execute("PRAGMA user_version").fetchone()[0]
+                tables = {r[0] for r in probe.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            except sqlite3.DatabaseError:
+                raise ValueError(f"{other_path.name} is not an eval store (not a SQLite database)") from None
             finally:
                 probe.close()
+            if not {"llm_cache", "runs", "spend_ledger", "embeddings"} <= tables:
+                raise ValueError(f"{other_path.name} is not an eval store (its tables are missing)")
             if version != self.schema_version:
                 raise ValueError(f"cannot merge a store at schema v{version} into v{self.schema_version}; "
                                  "open it with matching code first")
@@ -380,6 +415,12 @@ class EvalStore:
                         self.conn.execute(f"INSERT OR IGNORE INTO main.{table} ({cols}) "
                                           f"SELECT {cols} FROM other.{table} ORDER BY {cols.split(',')[0]}")
                         added[table] = self.conn.execute(f"SELECT COUNT(*) FROM main.{table}").fetchone()[0] - before
+                    cols = "pair_id, jd_id, candidate_id, grader_1, grader_2, agreed, notes, imported_at"
+                    before = self.conn.execute("SELECT COUNT(*) FROM main.human_grades").fetchone()[0]
+                    self.conn.execute(f"INSERT OR IGNORE INTO main.human_grades ({cols}) "
+                                      f"SELECT {cols} FROM other.human_grades ORDER BY pair_id")
+                    added["human_grades"] = self.conn.execute(
+                        "SELECT COUNT(*) FROM main.human_grades").fetchone()[0] - before
                     cols = "phase, key_fp, baseline_usd, cap_usd, opened_at"
                     before = self.conn.execute("SELECT COUNT(*) FROM main.phase_baselines").fetchone()[0]
                     self.conn.execute(f"INSERT OR IGNORE INTO main.phase_baselines ({cols}) "

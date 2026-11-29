@@ -452,13 +452,14 @@ def test_r2b_per_run_output_flags_are_not_shared_between_runs():
 
 
 def test_r2c_any_flagged_layer_may_match_expected():
-    assert classify(None, ["L3", "L1"]).layers == ("L3", "L1")
+    assert classify(None, ["L3", "L1"]).layers == ("L1", "L3")  # T85: earliest layer first
     case = TwinCase(label("b3", expected_layers=["L1"]), cand("t", 0.85))
     run = run_paired(Table(), pool5(), [case], JD, twin_flags={case.label.twin_id: ["L3", "L1"]})
     assert run.outcomes[0].layer_ok is True
     d = summarize_detection(run.outcomes, run.clean, system="table", min_n=1)
     assert d["attribution"]["caught_at_expected_layer"]["k"] == 1
-    assert d["attribution"]["caught_by_layer"] == {"L3": 1, "L1": 1}
+    assert d["attribution"]["caught_by_layer"] == {"L1": 1}  # T85: earliest layer only
+    assert d["attribution"]["caught_by_layer_all"] == {"L1": 1, "L3": 1}
 
 
 def test_r3_other_candidate_ids_are_a_leak():

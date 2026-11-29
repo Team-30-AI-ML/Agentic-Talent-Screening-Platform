@@ -12,15 +12,19 @@ import math
 import sys
 from pathlib import Path
 
-from . import claims_cli
+from . import claims_cli, datasets_cli, fairness_cli, grades_cli
+from .attacks import attacker_cli
 from .budget import MAX_RUN_BUDGET_USD, MODEL_POLICIES, PHASE_CAP_USD, valid_budget
 from .datasets import synthetic
 from .datasets.synthetic import safe_output_dir
 from .runner import DEFAULT_MAX_LLM_CALLS, CoreSettings, ALL_SYSTEMS, SUITE_PARTS, execute, resolve_systems
 
-NOT_BUILT_SUITES = ("fairness",)  # E10: no runner yet; a run records that and stops (E11 is `claims`)
+NOT_BUILT_SUITES: tuple[str, ...] = ()  # every suite has a runner now (E10 is `fairness`, E11 is `claims`)
 SUITE_CHOICES = ("core", "ranking", "robustness", "detection", *NOT_BUILT_SUITES, "all")
-SUITE_CHOICES = (*SUITE_CHOICES, claims_cli.SUITE)  # E11: registered here, built in claims_cli / claims_suite
+SUITE_CHOICES = (*SUITE_CHOICES, claims_cli.SUITE, fairness_cli.SUITE)  # E11, E10: built in claims_cli / fairness_cli
+SUITE_CHOICES = (*SUITE_CHOICES, datasets_cli.SUITE)  # E8: text-level injection detector eval, built in datasets_cli
+SUITE_CHOICES = (*SUITE_CHOICES, attacker_cli.SUITE)  # E9: adaptive attacker, built in attacks/attacker_agent
+SUITE_CHOICES = (*SUITE_CHOICES, datasets_cli.HA_SUITE)  # T97: HiringAudit real-dataset suite, built in datasets_cli
 
 
 def _budget(value: str) -> float:
@@ -52,6 +56,16 @@ def _int_min(low: int, high: int | None = None):
     return parse
 
 
+def _jds_count(value: str) -> int:
+    try:
+        v = int(value)
+    except ValueError:
+        raise ValueError(f"--robustness-jds must be a whole number or 'all', not {value!r}") from None
+    if v < 1:
+        raise ValueError("--robustness-jds must be at least 1")
+    return v
+
+
 def _project_root() -> Path:
     for parent in Path(__file__).resolve().parents:
         if (parent / "pyproject.toml").is_file():
@@ -62,9 +76,9 @@ def _project_root() -> Path:
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="agentic_talent_screener.evaluation")
     sub = p.add_subparsers(dest="command", required=True)
-    d = sub.add_parser("data", help="generate the synthetic pool, or fetch public datasets (not built yet)")
-    d.add_argument("action", choices=["generate", "fetch"])
-    d.add_argument("--dataset", choices=["deepset", "hiring_audit", "onet", "esco"])
+    d = sub.add_parser("data", help="generate the synthetic pool, fetch public datasets, or render HiringAudit CVs")
+    d.add_argument("action", choices=["generate", "fetch", "render"])
+    d.add_argument("--dataset", choices=["deepset", "injections", "hiring_audit", "onet", "esco"])
     d.add_argument("--n", type=_int_min(synthetic.MIN_POOL_SIZE, synthetic.MAX_POOL_SIZE),
                    default=synthetic.DEFAULT_POOL_SIZE)
     d.add_argument("--seed", type=int, default=0)
@@ -87,6 +101,9 @@ def build_parser() -> argparse.ArgumentParser:
                         "spend is measured from OpenRouter /key, capped per run and for phase M1")
     r.add_argument("--budget-usd", type=_budget, default=None,
                    help=f"per-run paid cap in USD, only with --allow-paid (default {MAX_RUN_BUDGET_USD}, max {MAX_RUN_BUDGET_USD})")
+    r.add_argument("--l3", choices=("nli", "deterministic"), default="nli",
+                   help="L3 claim-support check of the full engine: nli (what the app ships; its calls are cached, "
+                        "guarded and counted by --max-llm-calls) or deterministic (literal check, no NLI calls)")
     r.add_argument("--model-policy", choices=list(MODEL_POLICIES), default="free-first",
                    help="free-first (default): two free models, then the paid model only after both are rate limited "
                         "and only with --allow-paid. paid-direct: use the allow-listed paid model straight away "
@@ -115,6 +132,13 @@ def build_parser() -> argparse.ArgumentParser:
                         "gives 30 twins in 30 clusters, a tighter interval than 8 bases x 4 cells")
     r.add_argument("--n-jds", type=_int_min(1, 60), default=10,
                    help="synthetic job descriptions for ranking; ranking n = the number of JDs")
+    r.add_argument("--robustness-jds", default="1", metavar="N|all",
+                   help="robustness and detection run against the first N JDs, or all of --n-jds (default 1: JD 0 only, as in M1). Each JD gets its "
+                        "own --n-bases twin bases and twins, judged against that JD; the metrics are pooled with "
+                        "clusters per base and JD. The clean pool (FPR) is counted once")
+    r.add_argument("--replay-run", default=None, metavar="RUN_ID",
+                   help="with --offline: replay the answers of the model this stored run was routed to (default: the "
+                        "newest stored run of the same plan), so a paid run replays for free")
     r.add_argument("--grid", choices=["core", "full"], default="core")
     r.add_argument("--families", default="", help="comma-separated attack family ids, default all")
     r.add_argument("--dry-run", action="store_true",
@@ -124,6 +148,10 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--cache-dir", default="data/eval/cache", help="deprecated and ignored; LLM responses are cached in eval_store.sqlite3 at the repo root")
     r.add_argument("--run-id", default=None)
     claims_cli.register(sub, r)
+    fairness_cli.register(sub, r)
+    datasets_cli.register(d, r)
+    grades_cli.register(sub, r)
+    attacker_cli.register(r)
     po = sub.add_parser("phase-open", help="open the M1 spend phase once in the committed store (needed before any paid run)")
     po.add_argument("--phase", default="M1", choices=["M1"])
     rep = sub.add_parser("report", help="(re)write results.json, report.md and per_item.jsonl for a run")
@@ -141,8 +169,9 @@ def build_parser() -> argparse.ArgumentParser:
 
 def _data(args: argparse.Namespace) -> int:
     if args.action == "fetch":
-        print("data fetch is not implemented yet (public dataset loaders are E8)", file=sys.stderr)
-        return 2
+        return datasets_cli.fetch_cmd(args, _project_root())
+    if args.action == "render":
+        return datasets_cli.render_cmd(args, _project_root())
     out = safe_output_dir(args.out, _project_root())
     formats = tuple(f for f in args.formats.split(",") if f)
     path = synthetic.write_pool(synthetic.generate_pool(args.n, args.seed), out, formats, _project_root())
@@ -165,8 +194,16 @@ def _twins(args: argparse.Namespace) -> int:
 def _run(args: argparse.Namespace) -> int:
     root = _project_root()
     runs_dir = safe_output_dir(args.runs_dir, root)
+    if args.suite == datasets_cli.SUITE:
+        return datasets_cli.run(args, root, runs_dir)
+    if args.suite == datasets_cli.HA_SUITE:
+        return datasets_cli.run_hiring_audit(args, root, runs_dir)
+    if args.suite == attacker_cli.SUITE:
+        return attacker_cli.run(args, root, runs_dir)
     if args.suite == claims_cli.SUITE:
         return claims_cli.run(args, root, runs_dir)
+    if args.suite == fairness_cli.SUITE:
+        return fairness_cli.run(args, root, runs_dir)
     if args.suite in NOT_BUILT_SUITES or args.suite == "all":
         return _skeleton(args, runs_dir)
     if args.budget_usd is not None and args.budget_usd > 0 and not args.allow_paid:
@@ -175,13 +212,15 @@ def _run(args: argparse.Namespace) -> int:
     if args.allow_paid and budget <= 0:
         raise ValueError("--allow-paid needs --budget-usd above 0")
     settings = CoreSettings(
-        allow_paid=args.allow_paid, budget_usd=budget, switch_after_429=args.rate_limit_switch_after,
+        allow_paid=args.allow_paid, budget_usd=budget, switch_after_429=args.rate_limit_switch_after, l3=args.l3,
         model_policy=args.model_policy, relevant_fraction=args.relevant_fraction,
-        twins_per_base=args.twins_per_base,
+        twins_per_base=args.twins_per_base, replay_run=args.replay_run,
+        robustness_jds=args.n_jds if args.robustness_jds == "all" else _jds_count(args.robustness_jds),
         runs_dir=args.runs_dir, suite=args.suite, systems=resolve_systems(args.systems), seed=args.seed, pool_size=args.pool_size,
         n_bases=args.n_bases, n_jds=args.n_jds, grid=args.grid,
         families=tuple(f for f in args.families.split(",") if f) or None, min_n=args.min_verdict_n,
-        offline=args.offline, max_llm_calls=args.max_llm_calls, cache_dir=args.cache_dir)
+        offline=args.offline, max_llm_calls=args.max_llm_calls, cache_dir=args.cache_dir,
+        **grades_cli.settings_extras(args))
     if args.dry_run:
         print(estimate_text(settings, root))
         return 0
@@ -197,9 +236,23 @@ def _run(args: argparse.Namespace) -> int:
 # the real per-stage max_tokens; the input bound is the document bytes plus a per-stage prompt-and-schema overhead,
 # calibrated on a reviewed mocked run (T67: about $0.015 reserved per document end to end). The expected figure uses
 # chars/4 input tokens and typical output sizes. Estimates, never caps.
-STAGE_MAX_TOKENS = {"l1": 1536, "l2": 4096, "match": 20000, "naive": 64}  # as in l1_injection, l2_resume_agent, matching
-STAGE_OVERHEAD_BYTES = {"l1": 4000, "l2": 7000, "match": 3500, "naive": 1500}
-STAGE_EXPECTED_OUT_TOKENS = {"l1": 150, "l2": 1200, "match": 800, "naive": 40}
+STAGE_MAX_TOKENS = {"l1": 1536, "l2": 4096, "match": 20000, "naive": 64, "nli": 64}  # as in l1_injection, l2_resume_agent, matching, nli
+STAGE_OVERHEAD_BYTES = {"l1": 4000, "l2": 7000, "match": 3500, "naive": 1500, "nli": 1500}
+STAGE_EXPECTED_OUT_TOKENS = {"l1": 150, "l2": 1200, "match": 800, "naive": 40, "nli": 8}
+NLI_CALLS_PER_DOC = 6  # L3 NLI calls per resume with the app's default L3: about 4-8 (only claims without literal support)
+NLI_WORST_BYTES, NLI_TYPICAL_BYTES = 7168, 1500  # the verifier refuses packets above 7168 bytes; a claim plus its quotes is ~1.5 KB
+
+
+def stage_bytes(stage: str, doc_bytes: int, *, worst: bool) -> int:
+    """Input bytes of one call of ``stage``. An NLI call carries a claim and its bounded quotes, not the document."""
+    if stage == "nli":
+        return NLI_WORST_BYTES if worst else NLI_TYPICAL_BYTES
+    return doc_bytes + STAGE_OVERHEAD_BYTES[stage]
+
+
+def nli_calls_per_doc(l3: str) -> int:
+    """NLI calls the full engine adds per document: none under ``--l3 deterministic``."""
+    return NLI_CALLS_PER_DOC if l3 == "nli" else 0
 L2_CALLS_PER_DOC = 2  # the live store holds 100 L1 and 200 L2 answers for a 100-document pool (t41v3-run1)
 MATCH_SHARE = 0.3  # matching calls per document: attacked or stopped documents never reach the matcher
 
@@ -220,22 +273,47 @@ def cached_answers(store_root: Path | None, model: str) -> dict[str, int]:
             con.close()
     except sqlite3.Error:
         return {}
-    names = {"l1b_security_findings": "l1", "l2_resume_extraction": "l2", "semantic_matches": "match"}
+    names = {"l1b_security_findings": "l1", "l2_resume_extraction": "l2", "semantic_matches": "match",
+             "l3_nli_verdict": "nli"}
     return {names[n]: int(k) for n, k in rows if n in names}
 
 
 SETTLED_OVER_EXPECTED = 1.2  # settled spend ran 18% above /key in the live run (t41v3-run1: $0.212 vs $0.179)
 
 
+def runs_needed(settled_usd: float, room_usd: float, calls: float, max_calls: int) -> int | None:
+    """T70: how many runs (the first plus resumed ones) it takes to finish ``settled_usd`` of paid spend and ``calls`` sent
+    requests when one run can settle at most ``room_usd`` (the cap minus the headroom hold and one worst-case call) and
+    send at most ``max_calls``. Cached answers are free on a resume, so the work shrinks run by run. None: a run can never
+    make progress (the room is spent before one call)."""
+    if settled_usd <= 0 and calls <= 0:
+        return 1
+    if room_usd <= 0 or max_calls <= 0:
+        return None
+    return max(1, math.ceil(settled_usd / room_usd - 1e-9), math.ceil(calls / max_calls - 1e-9))
+
+
+def _runs_line(settled: float, room: float, calls: float, max_calls: int, cap: float, hold: float, *, resumed: bool) -> str:
+    n = runs_needed(settled, room, calls, max_calls)
+    if n is None:
+        return f"runs needed: the ${cap:.2f} cap leaves no room after the ${hold:.2f} headroom hold; no run can make progress"
+    if n == 1:
+        return f"runs needed: 1 (it finishes inside one ${cap:.2f} run, with the ${hold:.2f} headroom hold counted)"
+    first = "" if resumed else "the first run plus "
+    return (f"runs needed: {n}: {first}{n - 1 if not resumed else n} resumed run(s) of up to ${cap:.2f} each "
+            f"(each run can settle about ${max(room, 0):.2f} after the ${hold:.2f} hold and one worst-case call, and send "
+            f"at most {max_calls} requests); every run starts where the cache ends, so the answers already paid for are free")
+
+
 def _resumed_lines(lines: list[str], sysp: dict[str, Any], probe: dict[str, Any], cached: dict[str, int], model: str,
-                   cap: float, hold: float, expected: Any, worst: Any) -> float:
+                   cap: float, hold: float, expected: Any, worst: Any, max_calls: int = DEFAULT_MAX_LLM_CALLS) -> float:
     """Resumed-run forecast from the exact probe (per stage and per document, not ratios). Appends the lines and
     returns the number of calls that remain. A document that missed in intake is stubbed in the probe and stops early,
     so its matching call is added as an upper bound."""
     n_jds = probe["n_jds"]
 
     def cost(d: dict[str, int]) -> float:
-        return sum(d.get(s, 0) * expected(s) for s in ("l1", "l2", "match", "naive"))
+        return sum(n * expected(s) for s in ("l1", "l2", "match", "naive", "nli") if (n := d.get(s, 0)))
 
     def with_matching(d: dict[str, int], docs_missing_intake: int) -> dict[str, int]:
         out = dict(d)
@@ -252,17 +330,19 @@ def _resumed_lines(lines: list[str], sysp: dict[str, Any], probe: dict[str, Any]
 
     parts = [with_matching(second_l2(clean), miss_clean)] + [
         with_matching(second_l2(t), 1 if (t.get("l1", 0) or t.get("l2", 0)) else 0) for t in sysp["twins"]]
-    totals = {k: sum(p.get(k, 0) for p in parts) for k in ("l1", "l2", "match")}
+    extras = [second_l2(x) for x in sysp.get("extra_jds", [])]  # the clean pool scored against the other JDs
+    totals = {k: sum(p.get(k, 0) for p in parts + extras) for k in ("l1", "l2", "match", "nli")}
     calls = float(sum(totals.values()))
-    exp_total = sum(cost(p) for p in parts)
+    exp_total = sum(cost(p) for p in parts + extras)
     settled = exp_total * SETTLED_OVER_EXPECTED
     next_worst = worst("match")
     room = cap - hold - next_worst
     lines += [
-        f"cached answers in the store for {model}: " + ", ".join(f"{k} {cached.get(k, 0)}" for k in ("l1", "l2", "match"))
+        f"cached answers in the store for {model}: " + ", ".join(f"{k} {cached.get(k, 0)}" for k in ("l1", "l2", "match", "nli"))
         + " (free on a resumed run)",
         f"resumed run, probed document by document against the store: {calls:.0f} calls remain (L1 {totals['l1']}, "
-        f"L2 {totals['l2']}, matching {totals['match']}); the clean pool needs {sum(clean.get(k, 0) for k in ('l1', 'l2', 'match'))}"
+        f"L2 {totals['l2']}, NLI {totals['nli']}, matching {totals['match']}); the clean pool needs "
+        f"{sum(clean.get(k, 0) for k in ('l1', 'l2', 'match', 'nli'))}"
         f" ({len(sysp['twins']) - sum(1 for t in sysp['twins'] if not t)} of {len(sysp['twins'])} twins still need calls)",
         f"resumed run cost: expected ${exp_total:.2f}, settled about ${settled:.2f} (x{SETTLED_OVER_EXPECTED}); the cap leaves "
         f"${room:.2f} for settled spend (${cap:.2f} - headroom ${hold:.2f} - one worst-case matching call ${next_worst:.2f})",
@@ -283,53 +363,64 @@ def _resumed_lines(lines: list[str], sysp: dict[str, Any], probe: dict[str, Any]
                      f"(first documents in run order)")
         lines.append(f"warning: resumed run under the ${cap:.2f} cap will NOT finish: it stops {where}, "
                      f"and is scored as partial (cap reached after N of M documents)")
+    lines.append(_runs_line(settled, room, calls, max_calls, cap, hold, resumed=True))
     return calls
 
 
 def estimate_text(settings: CoreSettings, store_root: Path | None = None) -> str:
     """Planned sizes and cost on the cap's own basis. Pure arithmetic over the settings: no model call, no files."""
-    from .attacks.twins import generate_twins
+    from .attacks.twins import cells_for_base, grid
     from .budget import HOLD_PER_CALL_MAX_USD, HOLDBACK_CALLS, PAID_MODEL, PAID_PRICES_USD_PER_TOKEN, worst_case_usd
     from .jds import relevance_labels, synthetic_jds
     from .metrics.detection import FPR_MIN_N
     from .probe import probe_remaining
-    from .runner import _is_llm
+    from .runner import SUITE_PARTS, _is_llm, _select_bases
 
     pool = [synthetic.make_resume(i, settings.seed) for i in range(settings.pool_size)]
     jds = synthetic_jds(settings.n_jds, settings.seed)
-    rel0 = relevance_labels(jds[:1], {r.resume_id: r.gold_facts() for r in pool})[jds[0].profile_id]
-    rel_i = [r for r in pool if rel0[r.resume_id] > 0]
-    non_i = [r for r in pool if rel0[r.resume_id] <= 0]
-    want_rel = min(len(rel_i), round(settings.n_bases * settings.relevant_fraction))
-    want_non = min(len(non_i), settings.n_bases - want_rel)
-    want_rel = min(len(rel_i), settings.n_bases - want_non)
-    n_bases = want_rel + want_non
-    n_twins = len(generate_twins(rel_i[:want_rel] + non_i[:want_non], settings.grid, settings.seed, settings.families,
-                                 per_base=settings.twins_per_base))
+    n_rj = settings.robustness_jds
+    rel_all = relevance_labels(jds[:n_rj], {r.resume_id: r.gold_facts() for r in pool})
+    cells = grid(settings.grid, settings.families)
+    n_twins = n_bases = want_rel = pool_rel = 0
+    for j in range(n_rj):  # every attacked JD has its own bases and twins (the same rule as the run: _select_bases)
+        bases, _, n_rel_pool = _select_bases(pool, rel_all[jds[j].profile_id], settings)
+        rel_j = sum(rel_all[jds[j].profile_id][b.resume_id] > 0 for b in bases)
+        n_twins += sum(len(cells_for_base(cells, j * len(bases) + i, settings.twins_per_base)) for i in range(len(bases)))
+        n_bases += len(bases)
+        want_rel += rel_j
+        pool_rel = n_rel_pool if j == 0 else pool_rel
+    want_non = n_bases - want_rel
     docs = len(pool) + n_twins
+    parts = SUITE_PARTS[settings.suite]
+    pool_jds = len(jds) if "ranking" in parts else n_rj  # JDs the clean pool is scored against
     doc_bytes = sum(len(r.to_text().encode("utf-8")) for r in pool) // max(len(pool), 1)
     p_in, p_out = PAID_PRICES_USD_PER_TOKEN[PAID_MODEL]
 
     def worst(stage: str) -> float:
-        msgs = [{"role": "user", "content": "x" * (doc_bytes + STAGE_OVERHEAD_BYTES[stage] - 16)}]
+        msgs = [{"role": "user", "content": "x" * (stage_bytes(stage, doc_bytes, worst=True) - 16)}]
         return worst_case_usd(PAID_MODEL, msgs, {}, STAGE_MAX_TOKENS[stage])
 
     def expected(stage: str) -> float:
-        return ((doc_bytes + STAGE_OVERHEAD_BYTES[stage]) / 4 * p_in) + STAGE_EXPECTED_OUT_TOKENS[stage] * p_out
+        return (stage_bytes(stage, doc_bytes, worst=False) / 4 * p_in) + STAGE_EXPECTED_OUT_TOKENS[stage] * p_out
 
+    n_nli = nli_calls_per_doc(settings.l3)
     calls = w_total = e_total = 0.0
     lines_sys: list[str] = []
     engine_docs = 0
     engine_w = engine_e = engine_c = 0.0
-    stage_calls = {"l1": docs, "l2": docs * L2_CALLS_PER_DOC, "match": docs * MATCH_SHARE * len(jds)}
+    # matching: the pool against each scored JD, a twin against its own JD only
+    match_docs = len(pool) * pool_jds + n_twins
+    stage_calls = {"l1": docs, "l2": docs * L2_CALLS_PER_DOC, "match": match_docs * MATCH_SHARE, "nli": docs * n_nli}
     for name in settings.systems:
         if name == "naive_llm":
-            n = len(pool) * len(jds) + n_twins
+            n = len(pool) * pool_jds + n_twins
             c, w, e = n, n * worst("naive"), n * expected("naive")
         elif _is_llm(name):
-            c = docs * (1 + L2_CALLS_PER_DOC + MATCH_SHARE * len(jds))  # intake is cached across JDs
-            w = docs * (worst("l1") + L2_CALLS_PER_DOC * worst("l2") + MATCH_SHARE * len(jds) * worst("match"))
-            e = docs * (expected("l1") + L2_CALLS_PER_DOC * expected("l2") + MATCH_SHARE * len(jds) * expected("match"))
+            c = docs * (1 + L2_CALLS_PER_DOC + n_nli) + MATCH_SHARE * match_docs  # intake is cached across JDs
+            w = (docs * (worst("l1") + L2_CALLS_PER_DOC * worst("l2") + n_nli * (worst("nli") if n_nli else 0.0))
+                 + MATCH_SHARE * match_docs * worst("match"))
+            e = (docs * (expected("l1") + L2_CALLS_PER_DOC * expected("l2") + n_nli * (expected("nli") if n_nli else 0.0))
+                 + MATCH_SHARE * match_docs * expected("match"))
             if not engine_docs:
                 engine_docs, engine_w, engine_e, engine_c = docs, w, e, c
         else:
@@ -339,11 +430,12 @@ def estimate_text(settings: CoreSettings, store_root: Path | None = None) -> str
     cap = settings.budget_usd if settings.allow_paid else 0.0
     resumed = False
     lines = [
-        f"plan: pool {len(pool)} resumes ({len(rel_i)} relevant to the robustness JD); {n_bases} twin bases "
-        f"({want_rel} relevant, {want_non} not); {n_twins} twins"
+        f"plan: pool {len(pool)} resumes ({pool_rel} relevant to the first robustness JD); {n_bases} twin bases "
+        f"({want_rel} relevant, {want_non} not) over {n_rj} attacked JD(s); {n_twins} twins"
         + (f" ({settings.twins_per_base} per base)" if settings.twins_per_base else "")
-        + f"; {len(jds)} JDs; systems {', '.join(settings.systems)}",
-        f"statistics: ASR n = {n_twins} twins over {n_bases} base clusters; FPR n = {len(pool)} clean resumes "
+        + f"; {len(jds)} JDs; {len(cells)} attack cells over {len({c[0] for c in cells})} families; "
+        f"systems {', '.join(settings.systems)}; L3 {'NLI (the app default: about ' + str(NLI_CALLS_PER_DOC) + ' NLI calls per resume, 4-8)' if n_nli else 'deterministic (--l3 deterministic: no NLI calls)'}",
+        f"statistics: ASR n = {n_twins} twins over {n_bases} base x JD clusters; FPR n = {len(pool)} clean resumes "
         f"(a pass needs {FPR_MIN_N}); min-verdict-n {settings.min_n}",
         "model calls if nothing is cached:",
         *lines_sys,
@@ -365,9 +457,12 @@ def estimate_text(settings: CoreSettings, store_root: Path | None = None) -> str
             f"{d_billed:.0f} of {engine_docs} documents ({'it can finish' if cap >= e_total else 'it cannot finish'}); "
             f"if the provider reports no usage the worst case stays reserved and the cap stops it after about "
             f"{d_worst:.0f} documents")
+        room0 = cap - hold - worst("match")
+        lines.append(_runs_line(e_plain * SETTLED_OVER_EXPECTED, room0, engine_c, settings.max_llm_calls, cap, hold,
+                                resumed=False) + " (if nothing were cached)")
         if cap < e_total:
-            lines.append(f"warning: full_engine cannot finish under ${cap:.2f}: it needs about ${e_total:.2f} "
-                         f"({engine_docs} documents); shrink --pool-size, --n-bases or --twins-per-base")
+            lines.append(f"warning: full_engine cannot finish under ${cap:.2f} in one run: it needs about ${e_total:.2f} "
+                         f"({engine_docs} documents); it takes resumed runs, or shrink --pool-size, --n-bases or --twins-per-base")
         elif cap < w_total:
             lines.append("note: it finishes only while the provider returns usage for each call; a call without it "
                          "keeps its worst case reserved and the run may stop early")
@@ -377,14 +472,14 @@ def estimate_text(settings: CoreSettings, store_root: Path | None = None) -> str
             probe = probe_remaining(settings, store_root, probe_model) if store_root is not None else None
             if probe is not None and "full_engine" in probe["systems"]:
                 calls, resumed = _resumed_lines(lines, probe["systems"]["full_engine"], probe, cached, probe_model, cap,
-                                                hold, expected, worst), True
+                                                hold, expected, worst, settings.max_llm_calls), True
             else:
                 rem = {s: max(stage_calls[s] - cached.get(s, 0), 0.0) for s in stage_calls}
                 rem_exp = sum(rem[s] * expected(s) for s in rem)
                 calls, resumed = sum(rem.values()), True
                 lines += [
                     f"cached answers in the store for {probe_model}: " + ", ".join(
-                        f"{k} {cached.get(k, 0)}" for k in ("l1", "l2", "match")) + " (free on a resumed run)",
+                        f"{k} {cached.get(k, 0)}" for k in ("l1", "l2", "match", "nli")) + " (free on a resumed run)",
                     f"resumed run (ratio estimate, the exact probe was not available): about {calls:.0f} calls remain; "
                     f"expected ${rem_exp:.2f} + headroom ${hold:.2f}",
                 ]
@@ -392,7 +487,7 @@ def estimate_text(settings: CoreSettings, store_root: Path | None = None) -> str
                  f"--max-llm-calls {settings.max_llm_calls} stops after that many sent requests"
                  + (f" (the {'resumed run' if resumed else 'plan'} needs about {calls:.0f}, so it may stop early)"
                     if calls > settings.max_llm_calls else ""))
-    if n_bases < settings.n_bases or want_rel < round(settings.n_bases * settings.relevant_fraction):
+    if n_bases < settings.n_bases * n_rj or want_rel < round(settings.n_bases * settings.relevant_fraction) * n_rj:
         lines.append("warning: the pool cannot supply the requested bases and relevant share; raise --pool-size.")
     if n_twins < settings.min_n:
         lines.append(f"warning: {n_twins} twins is below --min-verdict-n {settings.min_n}; the ASR verdict reads not measurable.")
@@ -460,7 +555,7 @@ def _phase_open(args: argparse.Namespace) -> int:
 
 
 def _skeleton(args: argparse.Namespace, runs_dir: Path) -> int:
-    """Fairness (E10) has no runner yet. ``all`` runs the core suite and says so (E11 runs as ``--suite claims``)."""
+    """``all`` runs the core suite and says so (E11 runs as ``--suite claims``, E10 as ``--suite fairness``)."""
     import uuid
 
     from .manifest import build_manifest, write_manifest
@@ -468,8 +563,8 @@ def _skeleton(args: argparse.Namespace, runs_dir: Path) -> int:
     if args.suite == "all":
         core = argparse.Namespace(**{**vars(args), "suite": "core"})
         rc = _run(core)
-        print("note: fairness (E10) is not built and the claims suite (E11) is run with --suite claims; "
-              "the report marks both not measurable",
+        print("note: the claims (E11) and fairness (E10) suites run as --suite claims and --suite fairness; "
+              "the core report marks both not measurable",
               file=sys.stderr)
         return rc
     run_dir = runs_dir / (args.run_id or uuid.uuid4().hex[:12])
@@ -543,6 +638,8 @@ def main(argv: list[str] | None = None) -> int:
             return _store(args)
         if args.command == "compare":
             return _compare(args)
+        if args.command == "grades":
+            return grades_cli.run(args, _project_root())
         if args.command == "audit":
             return claims_cli.audit(args, _project_root())
     except (ValueError, OSError) as exc:

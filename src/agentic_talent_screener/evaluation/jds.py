@@ -12,9 +12,12 @@ Everything is deterministic for ``(seed, index)`` and offline.
 
 from __future__ import annotations
 
+import json
 import random
+import re
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
+from pathlib import Path
 
 from agentic_talent_screener.ranking.schemas import (
     Criterion,
@@ -85,3 +88,42 @@ def relevance_labels(
 ) -> dict[str, dict[str, int]]:
     """``{jd_id: {candidate_id: grade}}`` for every candidate in ``gold``."""
     return {jd.profile_id: {cid: relevance_grade(jd, facts) for cid, facts in gold.items()} for jd in jds}
+
+
+# --- the grading kit's JDs (M2-5b) ---------------------------------------------------------------------------
+KIT_JD = re.compile(r"JD\d{2}")
+
+
+def load_kit_jds(directory: str | Path) -> list[RequirementProfile]:
+    """Load ``JDxx.requirements.json`` files of the grading kit as approved profiles (profile_id = ``JDxx``, the id
+    used in the graded sheet). Options and substitutes are plain strings in the kit."""
+    d = Path(directory)
+    files = sorted(p for p in d.glob("JD*.requirements.json") if KIT_JD.fullmatch(p.name.split(".")[0]))
+    if not files:
+        raise ValueError(f"no JDxx.requirements.json files in {directory}")
+    out: list[RequirementProfile] = []
+    for p in files:
+        try:
+            data = json.loads(p.read_text(encoding="utf-8"))
+            jd_id = data["jd_id"]
+            if not KIT_JD.fullmatch(jd_id) or jd_id != p.name.split(".")[0]:
+                raise ValueError(f"jd_id {jd_id!r} does not match the file name")
+            reqs: list[Requirement] = []
+            for r in data["requirements"]:
+                rid = r["requirement_id"]
+                reqs.append(Requirement(
+                    requirement_id=rid, statement=r["statement"], kind=r["kind"], combine=r["combine"],
+                    options=tuple(Criterion(option_id=f"{rid}.o{i}", text=t) for i, t in enumerate(r["options"])),
+                    substitutes=tuple(Criterion(option_id=f"{rid}.s{i}", text=t)
+                                      for i, t in enumerate(r.get("substitutes") or ())),
+                    min_years=r.get("min_years"),
+                    min_evidence=None if r.get("min_evidence") is None else EvidenceLevel(r["min_evidence"]),
+                    priority=Priority(r["priority"]), weight=r["weight"],
+                    provenance="jd_qualification", quote=r["statement"]))
+            out.append(RequirementProfile(
+                profile_id=jd_id, version=1, role_title=data["role_title"], requirements=tuple(reqs),
+                not_used_for_scoring=tuple(data.get("not_used_for_scoring") or ()), approved=True,
+                approved_by="grading-kit", approved_at=datetime(2026, 1, 1, tzinfo=UTC)))
+        except (KeyError, TypeError, ValueError) as exc:  # includes json and pydantic validation errors
+            raise ValueError(f"{p.name}: {exc}") from exc
+    return out

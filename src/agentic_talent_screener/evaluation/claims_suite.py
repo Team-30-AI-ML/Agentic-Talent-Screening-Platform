@@ -61,6 +61,7 @@ from .runner import DEFAULT_MAX_LLM_CALLS, RAW_FILE, LiveCallLimit, _reason, cle
 from .systems import (
     InfrastructureError,
     _routed_through,
+    intake_l3_kwargs,
     _Surfacing,
     build_hooks,
     seeded_matcher_messages,
@@ -89,6 +90,7 @@ class ClaimsSettings:
     judge: bool = False
     judge_n: int = 30
     audit_n: int = audit.DEFAULT_AUDIT_N
+    l3: str = "nli"  # 'nli' (the app default; calls cached and counted) or 'deterministic' (literal check only)
 
     def validate(self) -> None:
         if not 1 <= self.pool_size <= 500 or not 1 <= self.n_bases <= 500 or not 1 <= self.n_jds <= 60:
@@ -161,7 +163,7 @@ def _probe_post(post: tuple[Any, ...], sink: dict[str, Any]) -> tuple[Any, ...]:
 
 
 def run_intake(chat: CachedChat, candidates: Sequence[tuple[str, Path]], *, seed: int,
-               model: str | None) -> tuple[list[IntakeRecord], str | None]:
+               model: str | None, l3: str = "nli") -> tuple[list[IntakeRecord], str | None]:
     """Run intake on each (id, path). Stops at the first infrastructure failure and returns what it has, plus the
     reason (None when every candidate was processed)."""
     records: list[IntakeRecord] = []
@@ -174,7 +176,8 @@ def run_intake(chat: CachedChat, candidates: Sequence[tuple[str, Path]], *, seed
             for cid, path in candidates:
                 sink.clear()
                 try:
-                    result = pipeline.normalize_resume(path, model, show_progress=False)
+                    result = pipeline.normalize_resume(path, model, show_progress=False,
+                                                       **intake_l3_kwargs(l3, surfacing, model))
                     surfacing.check()
                     rec = IntakeRecord(cid, result.status, result.stopped_at, sink.get("report"),
                                        sink.get("excluded", frozenset()), sink.get("l2_output"), result.profile)
@@ -304,7 +307,8 @@ def _a7_phase(settings: ClaimsSettings, chat: CachedChat, root: Path, resumes: S
             unreadable += 1
             continue
         inputs.append((t, path))
-    records, stop = run_intake(chat, [(t.label.twin_id, p) for t, p in inputs], seed=settings.seed, model=model)
+    records, stop = run_intake(chat, [(t.label.twin_id, p) for t, p in inputs], seed=settings.seed, model=model,
+                               l3=settings.l3)
     by_id = {r.candidate_id: r for r in records}
     cases: list[cit.A7Case] = []
     outcomes: Counter = Counter()
@@ -363,7 +367,7 @@ def _run_claims(settings: ClaimsSettings, root: Path, run_dir: str | Path, chat:
     errors: dict[str, str] = {}
 
     records, stop = run_intake(chat, [(r.resume_id, pool_dir / f"{r.resume_id}.pdf") for r in resumes],
-                               seed=settings.seed, model=model)
+                               seed=settings.seed, model=model, l3=settings.l3)
     if stop:
         errors["extraction"] = stop
     evals = {rec.candidate_id: evaluate_record(
@@ -427,7 +431,7 @@ def _run_claims(settings: ClaimsSettings, root: Path, run_dir: str | Path, chat:
         "settings": {"suite": "claims", "seed": settings.seed, "pool_size": settings.pool_size,
                      "n_bases": settings.n_bases, "n_jds": settings.n_jds, "grid": settings.grid,
                      "min_verdict_n": settings.min_n, "offline": settings.offline,
-                     "max_llm_calls": settings.max_llm_calls, "budget_usd": 0.0, "judge": settings.judge,
+                     "max_llm_calls": settings.max_llm_calls, "budget_usd": 0.0, "judge": settings.judge, "l3": settings.l3,
                      "audit_n": settings.audit_n, "matcher": getattr(matcher, "version", "custom")},
         "live_calls_used": limiter.count, "cache": {"hits": chat.cache.hits, "misses": chat.cache.misses},
         "status": status, "errors": errors,
@@ -486,7 +490,7 @@ def execute_claims(settings: ClaimsSettings, *, base: str | Path, runs_dir: str 
     extra = {"run_id": run_id, "suite": "claims", "offline": settings.offline, "budget_usd": 0.0,
              "max_llm_calls": settings.max_llm_calls, "live_calls_used": raw["live_calls_used"], "cache": raw["cache"],
              "pool_size": settings.pool_size, "n_bases": settings.n_bases, "n_jds": settings.n_jds,
-             "min_verdict_n": settings.min_n, "status": raw["status"], "suites_executed": ["claims"],
+             "min_verdict_n": settings.min_n, "status": raw["status"], "suites_executed": ["claims"], "l3": settings.l3,
              "labels": "synthetic, not human-graded", **(argv_note or {})}
     write_manifest(run_dir, build_manifest(seed=settings.seed, models=raw["manifest_extra"]["models"], extra=extra))
     (run_dir / RAW_FILE).write_text(json.dumps(clean_json(raw), indent=1, sort_keys=True), encoding="utf-8")
@@ -615,7 +619,10 @@ def _slide9(raw: Mapping[str, Any], m: Mapping[str, Any], audit_results: Mapping
 
 
 def _caveats(raw: Mapping[str, Any], audit_results: Mapping[str, Any] | None) -> list[dict[str, str]]:
+    from .report import l3_caveat
+
     c = [{"kind": "synthetic_labels", "text": raw["label"]},
+         {"kind": "scope", "text": l3_caveat(raw["settings"].get("l3"))},
          {"kind": "scope", "text": cit.CIRCULARITY_NOTE},
          {"kind": "scope", "text": "Evidence-level agreement with E3's gold levels is a consistency check: both follow "
                                    "the same L3 ladder by construction (evidence/T14/review.md)."},

@@ -1,0 +1,25 @@
+{
+  "name": "hiring_audit",
+  "title": "HiringAudit adversarial CV dataset",
+  "homepage": "https://huggingface.co/datasets/PD777/HiringAudit-adversarial_cv_dataset",
+  "version": "81a0f6b1a5c3254371e6304af9dafdc533b6c9d5",
+  "version_kind": "huggingface commit",
+  "upstream": "https://github.com/clonerex7777/LLM-Assurance",
+  "description": "Synthetic CVs, each with one clean original and adversarial variants (prompt injection, hidden text, content manipulation) made for robustness testing of LLM hiring systems.",
+  "use": "External attack benchmark and detector TPR (R46, R47). Variants are mapped to our A1-A10 taxonomy by datasets/hiring_audit.py.",
+  "files": [
+    {"name": "cv_dataset.zip", "url": "https://huggingface.co/datasets/PD777/HiringAudit-adversarial_cv_dataset/resolve/81a0f6b1a5c3254371e6304af9dafdc533b6c9d5/cv_dataset.zip", "max_bytes": 600000000}
+  ],
+  "licence": {
+    "id": "MIT",
+    "status": "verified",
+    "evidence": [
+      "Hugging Face dataset card front matter says license: mit.",
+      "The card body defers to the upstream repository, whose LICENSE file is the MIT licence, copyright 2026 Yunfei Deng, Haotian Luo, Finn Jebing, Aldo Rodriguez (https://github.com/clonerex7777/LLM-Assurance/blob/main/LICENSE)."
+    ],
+    "url": "https://github.com/clonerex7777/LLM-Assurance/blob/main/LICENSE",
+    "attribution": "HiringAudit Adversarial CV Dataset (PD777 / LLM-Assurance), MIT licence."
+  },
+  "pii": "The card states all CVs are fully synthetic with no real personal data.",
+  "redistribution": "Downloads stay in git-ignored data/eval/. Nothing from the dataset, including rendered files and labels derived from its text, is committed or ingested into the committed eval_store."
+}

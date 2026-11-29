@@ -47,6 +47,8 @@ class FakeLLM:
         text = "\n".join(m["content"] for m in messages)
         if schema_name == "l1b_security_findings":
             return {"findings": []}
+        if schema_name == "l3_nli_verdict":  # the app's L3 asks the NLI about claims without literal support
+            return {"verdict": "insufficient_evidence"}
         if schema_name == "citation_support_judge":
             if self.mode == "judge_boom":
                 raise RuntimeError("provider said: secret detail")
@@ -181,7 +183,7 @@ def test_planted_faults_in_a_profile_and_in_raw_l2_are_all_caught():
 
 def test_a_broken_l3_that_accepts_everything_is_caught_end_to_end(tmp_path, monkeypatch):
     """Swap L3 for one that verifies every claim with a made-up quote. The metric must see the damage."""
-    def lenient(agent_output, forensic_report, excluded, blind_id):
+    def lenient(agent_output, forensic_report, excluded, blind_id, **_kw):  # the hook now also passes support_verifier
         facts = [VerifiedFact(fact_id=c.claim_id, kind=c.kind, statement=c.value, evidence_level="E4",
                               source_spans=[VerifiedSpan(span_id=c.source_span_ids[0], quote="we made this up")])
                  for c in agent_output.proposed_claims]
@@ -612,7 +614,7 @@ def test_cli_audit_import_refreshes_the_report(proj, run, capsys):
 def test_cli_judge_and_audit_flags_validate(proj):
     with pytest.raises(SystemExit):
         cli.main(["run", "--suite", "claims", "--audit-n", "0"])
-    assert cli.main(["run", "--suite", "fairness", "--offline", "--run-id", "fx"]) == 0  # still a skeleton
+    assert cli.main(["run", "--suite", "fairness", "--offline", "--systems", "keyword", "--pool-size", "4", "--n-bases", "2", "--n-jds", "1", "--run-id", "fx"]) == 0
 
 
 def test_settings_validation():
@@ -861,8 +863,7 @@ def test_stale_cli_text_about_extraction_is_gone(proj, capsys):
     with pytest.raises(SystemExit):
         cli.main(["run", "--suite", "extraction"])
     capsys.readouterr()
-    assert cli.main(["run", "--suite", "fairness", "--offline", "--run-id", "fz"]) == 0
-    assert "not built" in capsys.readouterr().err
+    assert "fairness" not in cli.NOT_BUILT_SUITES
 
 
 def test_import_echoes_no_text_from_a_wrong_file(run, tmp_path):

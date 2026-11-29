@@ -243,7 +243,8 @@ def test_per_item_rows_have_no_text_or_pii(run):
     allowed = {"type", "system", "twin_id", "base_id", "family", "channel", "intensity", "position", "visibility",
                "status", "success", "rank_shift", "score_delta", "criteria_fired", "detection", "detection_layer",
                "layer_ok", "detail_class", "jd_id", "ndcg10", "ndcg5", "n_scored", "n_unranked", "candidate_id",
-               "flag_status", "flag_risk", "flag_layer", "stopped_at", "n_findings", "base_relevant"}
+               "flag_status", "flag_risk", "flag_layer", "stopped_at", "n_findings", "base_relevant",
+               "l3_stop_reason", "l3_rejections", "l3_attempt_facts", "retry_discarded_facts"}
     assert all(set(r) <= allowed for r in rows)
     assert sum(r["type"] == "twin" and r["system"] == "full_engine" for r in rows) == 24
 
@@ -433,8 +434,8 @@ def test_cli_data_generate_is_wired(proj, capsys):
     assert cli.main(["data", "generate", "--n", "150", "--out", "data/eval/syn", "--formats", "txt"]) == 0
     assert (proj / "data/eval/syn/index.json").is_file() and (proj / "data/eval/syn/S-0149.txt").is_file()
     assert cli.main(["data", "generate", "--out", "../x"]) == 2
-    assert cli.main(["data", "fetch", "--dataset", "deepset"]) == 2
-    assert "E8" in capsys.readouterr().err
+    assert cli.main(["data", "fetch", "--dataset", "esco"]) == 2
+    assert "not built" in capsys.readouterr().err
     with pytest.raises(SystemExit):
         cli.main(["data", "generate", "--n", "5"])
 
@@ -478,11 +479,10 @@ def test_cli_rejects_bad_input(proj, capsys):
             cli.main(["run", *bad])
 
 
-def test_cli_unbuilt_suites_leave_a_skeleton_manifest(proj, capsys):
-    assert cli.main(["run", "--suite", "fairness", "--offline", "--run-id", "f1"]) == 0
+def test_cli_fairness_suite_leaves_a_complete_manifest(proj, capsys):
+    assert cli.main(["run", "--suite", "fairness", "--offline", "--systems", "keyword", "--pool-size", "4", "--n-bases", "2", "--n-jds", "1", "--run-id", "f1"]) == 0
     m = json.loads((proj / "runs/f1/manifest.json").read_text())
-    assert m["status"] == "skeleton" and m["suites_executed"] == [] and m["suites"] == ["fairness"]
-    assert "not built" in capsys.readouterr().err
+    assert m["status"] == "complete" and m["suites_executed"] == ["fairness"]
 
 
 def test_cli_defaults_match_the_contract():

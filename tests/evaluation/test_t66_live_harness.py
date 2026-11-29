@@ -91,7 +91,8 @@ def http(monkeypatch):
 
     def install(fake):
         monkeypatch.setattr(llm, "requests", types.SimpleNamespace(
-            post=fake.post, RequestException=requests.RequestException, HTTPError=requests.HTTPError))
+            post=fake.post, RequestException=requests.RequestException, HTTPError=requests.HTTPError,
+            Timeout=requests.Timeout))  # the intake team's llm.py now tells a timeout from other network errors
         monkeypatch.setattr(llm.time, "sleep", lambda *_: None)
         return fake
     return install
@@ -354,7 +355,7 @@ def test_dry_run_warns_when_the_system_cannot_finish_under_the_cap():
 def test_dry_run_worst_case_matches_what_the_meter_reserves():
     """The estimate uses the cap's own worst-case formula: about $0.015 per document (reviewed probe: 0.0154)."""
     text = estimate_text(CoreSettings(systems=("full_engine",), allow_paid=True, budget_usd=0.5, families=("A1",),
-                                      pool_size=100, n_bases=20, n_jds=1))
+                                      pool_size=100, n_bases=20, n_jds=1, l3="deterministic"))
     worst = float(text.split("reserved worst case (what the cap reserves before a call settles): $")[1].split(" ")[0])
     assert 180 * 0.012 < worst < 180 * 0.025  # 1 L1 + 2 L2 calls per document, as the live store shows
 
@@ -427,11 +428,11 @@ def test_the_phase_key_view_still_binds_when_usage_lies():
     u = Usage()
     m = e15a.meter(u, cap=0.50)
     m.authorize(PAID, e15a.MSGS, e15a.SCHEMA, 100)
-    u.charge(1.45)  # real spend on the key far above what the usage block says
+    u.charge(e15a.B.PHASE_CAP_USD - 0.05)  # real spend on the key far above what the usage block says
     m.settle([{"cost": 0.0}])
     with pytest.raises(e15a.BudgetExceeded):
         m.authorize(PAID, e15a.MSGS, e15a.SCHEMA, 100)
-    m.run_cap = 2.0  # even with a larger run cap the phase key view refuses
+    m.run_cap = 5.0  # even with a larger run cap the phase key view refuses
     with pytest.raises(e15a.BudgetExceeded, match="phase cap"):
         m.authorize(PAID, e15a.MSGS, e15a.SCHEMA, 100_000)
 
@@ -488,7 +489,7 @@ def test_a_timed_out_attempt_before_a_good_retry_keeps_the_worst_case(tmp_path, 
     """F1: the billed-but-unanswered attempt has no usage block, so the call stays unsettled at its worst case."""
     u = Usage()
     fake = http(Timeouts(e15a.Recorder(), u, usage="cost"))
-    d, raw = _live_run(tmp_path, fake, "to", pool_size=4, n_bases=1, max_llm_calls=10_000)
+    d, raw = _live_run(tmp_path, fake, "to", pool_size=4, n_bases=1, max_llm_calls=10_000, l3="deterministic")
     sp = raw["spend"]
     assert sp["paid_calls"] > 0 and sp["settled_calls"] == 0 and sp["unsettled_calls"] == sp["paid_calls"]
     assert sp["reserved_usd"] >= u.true_total()  # counted covers what was billed (the probe: 0.0035 vs 0.0175)

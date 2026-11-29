@@ -22,10 +22,12 @@ from .metrics.robustness import run_paired
 from .store import EvalStore, store_path
 
 STAGES = {"l1b_security_findings": "l1", "l2_resume_extraction": "l2", "semantic_matches": "match",
+          "l3_nli_verdict": "nli",
           "naive_screener_score": "naive"}
 STUBS: dict[str, dict[str, Any]] = {
     "l1b_security_findings": {"findings": []},
     "semantic_matches": {"matches": []},
+    "l3_nli_verdict": {"verdict": "insufficient_evidence"},
     "naive_screener_score": {"score": 5.0},
     "l2_resume_extraction": {"identity_envelope": {}, "proposed_claims": [],
                              "extraction_quality": {"confidence": 0.5, "missing_fields": [],
@@ -96,16 +98,26 @@ def probe_remaining(settings: Any, store_root: str | Path, model: str, *, matche
                     if not _is_llm(name):
                         continue
                     inner = (NaiveLLMScreener(chat) if name == "naive_llm"
-                             else FullPipeline(chat, matcher=matcher, run_seed=settings.seed))
+                             else FullPipeline(chat, matcher=matcher, run_seed=settings.seed,
+                                               l3=getattr(settings, "l3", "nli")))
                     counter.clear()
                     rec = _Recording(inner, counter)
-                    run_paired(rec, plan["pool"], plan["cases"], plan["jds"][0], pool_independent=True)  # type: ignore[arg-type]
-                    n_paired = len(rec.deltas)
-                    for jd in plan["jds"][1:]:
+                    twins: list[dict[str, int]] = []
+                    clean: dict[str, int] = {}
+                    extra: list[dict[str, int]] = []  # the clean pool scored against the other JDs (matching only)
+                    for n_, e in enumerate(plan["per_jd"]):  # every attacked JD: its own pool pass and its own twins
+                        before = len(rec.deltas)
+                        run_paired(rec, plan["pool"], e["cases"], e["jd"], pool_independent=True)  # type: ignore[arg-type]
+                        got = rec.deltas[before:]
+                        if n_ == 0:
+                            clean = dict(got[0]) if got else {}
+                        elif got:
+                            extra.append(dict(got[0]))
+                        twins += [dict(d) for d in got[1:]]
+                    for jd in plan["jds"][len(plan["per_jd"]) or 1:]:
                         rec.score(plan["pool"], jd)
-                    out["systems"][name] = {"clean": dict(rec.deltas[0]) if rec.deltas else {},
-                                            "twins": [dict(d) for d in rec.deltas[1:n_paired]],
-                                            "extra_jds": [dict(d) for d in rec.deltas[n_paired:]]}
+                        extra.append(dict(rec.deltas[-1]))
+                    out["systems"][name] = {"clean": clean, "twins": twins, "extra_jds": extra}
                 return out
             finally:
                 store.close()
