@@ -10,10 +10,10 @@ The whole platform ships as one unit: the FastAPI API, the durable worker and th
    messages. A title in any other form is left out of the changelog and does not bump the version.
 2. **Every merge to `main`:**
    - CI runs the test suite and builds the wheel, the frontend bundle and the Docker image.
-   - It publishes the image as `ghcr.io/asinzuar/agentic-talent-screening-platform:edge` (and `:sha-<commit>`).
+   - It publishes the image, for both x86 and ARM, as `ghcr.io/asinzuar/agentic-talent-screening-platform:edge` (and `:sha-<commit>`). Each architecture is built natively and smoke-tested before it is pushed.
    - [release-please](https://github.com/googleapis/release-please) opens or updates a **"release X.Y.Z"** PR. That PR bumps `pyproject.toml` (and the project version in `uv.lock`) and updates `CHANGELOG.md`.
 3. **Merging the release PR** tags `vX.Y.Z`, creates the GitHub Release (changelog, wheel, sdist, frontend
-   bundle) and publishes the image as `:X.Y.Z`, `:X.Y` and `:latest`.
+   bundle, Oracle VM kit) and publishes the image as `:X.Y.Z`, `:X.Y` and `:latest`.
 
 The version follows SemVer. Before 1.0, `feat` bumps the minor version, `fix` bumps the patch, and a breaking
 change bumps the minor version. `/health` reports the running version.
@@ -56,9 +56,55 @@ Codespaces a month, which is about 60 hours on the default 2-core machine. Stop 
 - After the first publish, check that the package `agentic-talent-screening-platform` is **public** (Packages →
   Package settings), so `docker compose up` works without logging in.
 
-## Adding an always-on host later
+## The shared sandbox: Oracle Cloud "Always Free" VM
 
-The image is host-agnostic. It listens on `$PORT` (default 8000), keeps its state under `/app/.ats` (mount a
-persistent volume there) and reports health at `/health`. To deploy it automatically, add one step after the
-image is published (for example `flyctl deploy --image ghcr.io/…:X.Y.Z`). That step needs that host's token as a
-repository secret, which the repo owner must add.
+An always-on sandbox at a stable HTTPS address. It costs **$0** on Oracle's Always Free tier (Ampere ARM, up to 4
+cores and 24 GB RAM, with a persistent disk). The VM pulls images from ghcr.io, so CI needs no secrets or SSH
+access to it.
+
+**One-time setup (VM owner):**
+
+1. Create an Oracle Cloud account. A card is used for identity verification only, and Always Free resources are
+   not charged.
+2. Create the instance:
+   - **Compute → Instances → Create.**
+   - Image: **Ubuntu 24.04**. Shape: **VM.Standard.A1.Flex** with 4 OCPU and 24 GB (2 OCPU and 12 GB also work).
+   - Add your SSH key.
+   - If the region reports "out of capacity", retry later or pick another availability domain.
+3. Open the web ports in the subnet: **Networking → VCN → Security List → Add Ingress Rules**, source `0.0.0.0/0`,
+   TCP ports `80` and `443`.
+4. SSH in and run:
+
+   ```bash
+   git clone --depth 1 https://github.com/asinzuar/Agentic-Talent-Screening-Platform.git
+   sudo bash Agentic-Talent-Screening-Platform/deploy/oracle/setup.sh   # or: --domain ats.example.org
+   ```
+
+   The script installs Docker, opens 80/443 in the VM's firewall and installs `/opt/ats`. That holds the compose
+   file with the platform and Caddy for automatic HTTPS, plus a `.env` with a generated sign-in token. It
+   then starts everything. With no `--domain`, the site is `https://<ip-with-dashes>.sslip.io`, a free DNS name
+   for the VM's IP.
+5. Add the OpenRouter key: `sudo nano /opt/ats/.env` (`OPENROUTER_API_KEY=...`), then
+   `sudo systemctl start ats-update`. Read the sign-in token with
+   `sudo sed -n 's/^ATS_WORKFLOW_TOKENS=//p' /opt/ats/.env`.
+
+**Deployment:** `ats-update.timer` checks ghcr.io every 5 minutes and restarts the platform when a newer image is
+published. `ATS_VERSION` in `/opt/ats/.env` selects what the sandbox runs:
+- `edge`: every merge to main (the default)
+- `latest`: releases only
+- an exact version such as `0.2.0`: a pin
+
+Jobs and logs survive updates in `/opt/ats/data`.
+
+**Care:**
+- The sandbox runs with `ATS_ENVIRONMENT=production`: it refuses to start without sign-in tokens, and every API
+  call needs one.
+- Share the token only with the team. Resumes are candidates' personal data, so use synthetic resumes in the
+  sandbox until the team's data-handling policy is settled.
+- Oracle may reclaim an Always Free instance that stays almost idle for 7 days. Upgrading the account to
+  Pay-As-You-Go (still $0 within Always Free limits) prevents that.
+
+## Other hosts
+
+The image runs on any host. It listens on `$PORT` (default 8000), keeps its state under `/app/.ats` (mount a
+persistent volume there) and reports health at `/health`.
