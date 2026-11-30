@@ -1,0 +1,27 @@
+{
+  "name": "Agentic Talent Screener",
+  "image": "mcr.microsoft.com/devcontainers/python:1-3.12-bookworm",
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": { "version": "22" }
+  },
+  "hostRequirements": { "cpus": 2, "memory": "8gb" },
+  "secrets": {
+    "OPENROUTER_API_KEY": {
+      "description": "OpenRouter key for job analysis, intake and scoring. Set it as your own Codespaces secret; it is never committed.",
+      "documentationUrl": "https://openrouter.ai/keys"
+    },
+    "ATS_WORKFLOW_TOKENS": {
+      "description": "Optional. JSON map of actor to bearer token, e.g. {\"recruiter\": \"<long random token>\"}. If unset, a token is generated at each start and saved in .ats/session-token."
+    }
+  },
+  "forwardPorts": [8000],
+  "portsAttributes": {
+    "8000": { "label": "Talent Screener", "onAutoForward": "openBrowser" }
+  },
+  "postCreateCommand": "bash deploy/codespace-setup.sh",
+  "postStartCommand": "bash deploy/codespace-start.sh",
+  "customizations": {
+    "codespaces": { "openFiles": ["docs/DEPLOY.md"] },
+    "vscode": { "extensions": ["ms-python.python"] }
+  }
+}

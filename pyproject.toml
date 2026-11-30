@@ -40,3 +40,4 @@ entrypoint = "agentic_talent_screener.api.app:app"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]  # lets tests import deploy/ (the container and Codespaces launcher)
