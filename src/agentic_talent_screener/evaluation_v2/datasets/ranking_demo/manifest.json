@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "id": "ranking-demo",
+  "version": "1",
+  "suite": "matching-ranking",
+  "sources": [
+    {"name": "Project-authored synthetic Data Engineer pool", "license": "Team evaluation use; no third-party data"}
+  ],
+  "annotation_version": "synthetic-relevance-v1",
+  "cases": {
+    "path": "cases.jsonl",
+    "sha256": "80967e99402d9ea885b96c9fe6b90b52165f56e264177780610d24322394f93c"
+  },
+  "labels": {
+    "path": "labels.jsonl",
+    "sha256": "b5ae8f2132650b3e3276092cfc93f4cdcf3fa354dc7cd65856c339904bccba16"
+  }
+}

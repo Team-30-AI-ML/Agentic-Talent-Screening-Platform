@@ -1,0 +1,3 @@
+# Evaluation manifests pin these files byte-for-byte across checkouts.
+src/agentic_talent_screener/evaluation_v2/datasets/**/*.json text eol=lf
+src/agentic_talent_screener/evaluation_v2/datasets/**/*.jsonl text eol=lf
