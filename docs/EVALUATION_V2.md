@@ -15,19 +15,28 @@ uv run python -m agentic_talent_screener.evaluation_v2 validate \
   --layer matching-ranking --dataset "$DEMO_DATASET"
 uv run python -m agentic_talent_screener.evaluation_v2 run \
   --layer matching-ranking --dataset "$DEMO_DATASET" \
-  --out .ats/evaluation/ranking-demo
+  --out ranking-demo
 ```
 
 The demo scores one synthetic pool using keywords, TF-IDF, and the production
 scorer with preset matcher links. It exercises the framework without credentials
 or model calls. The demo target is inconclusive with only one measured pool.
 
-The output directory must be new. `report.md` summarizes metrics and target
-decisions; `results.json` adds version and configuration metadata, case IDs
-and timings, and structured failure codes. Product outputs, gold labels, judge
-packets and responses are kept out of the report. The CLI exits `0` for a
-complete run, `1` for a partial run, or `2` for invalid input or configuration.
-Missing or missed targets are reported independently of the exit status.
+Reports always go under `eval_outputs/` at the project root. With `--out ranking-demo`,
+the run writes to `eval_outputs/ranking-demo/`. Omit `--out` to use a unique run
+name; existing run directories are never overwritten. The CLI prints the full
+path to `report.html` when it finishes. Open that file in a browser or add
+`--open` to the `run` command to launch the viewer automatically. It works
+offline without a server and is also written for partial runs.
+
+`report.html` compares metrics across variants and shows target decisions,
+case timings, failures, and judge diagnostics. `report.md` summarizes metrics
+and target decisions in text; `results.json` adds
+version and configuration metadata, case IDs and timings, and structured failure
+codes. Product outputs, gold labels, judge packets and responses are kept out
+of the report. The CLI exits `0` for a complete run, `1` for a partial run, or `2`
+for invalid input or configuration. Missing or missed targets are reported
+independently of the exit status.
 
 ## Build a suite
 

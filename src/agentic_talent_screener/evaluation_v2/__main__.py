@@ -4,16 +4,53 @@ from __future__ import annotations
 
 import argparse
 import subprocess
+import sys
+import webbrowser
 from contextlib import suppress
 from pathlib import Path
+from tempfile import mkdtemp
 
-from pydantic import ValidationError
+from pydantic import TypeAdapter, ValidationError
 
+from .contracts import Identifier
 from .datasets import DatasetError, load_dataset
 from .judge import JudgeConfig
 from .registry import LAYERS
-from .report import write_report
+from .report import HTML_REPORT, write_report
 from .runner import RunError, run_suite
+
+
+def _project_root() -> Path:
+    source_checkout = Path(__file__).resolve().parents[3]
+    cwd = Path.cwd().resolve()
+    for candidate in (source_checkout, cwd, *cwd.parents):
+        if (candidate / "pyproject.toml").is_file() and (
+            candidate / "src/agentic_talent_screener/evaluation_v2"
+        ).is_dir():
+            return candidate
+    raise RunError("Run from an Agentic Talent Screener checkout to write to eval_outputs/.")
+
+
+def _reserve_output(suite_id: str, name: str | None) -> Path:
+    if name is not None:
+        try:
+            TypeAdapter(Identifier).validate_python(name)
+        except ValidationError:
+            raise RunError("--out must be a run name, not a path (for example: ranking-demo).") from None
+
+    root = _project_root() / "eval_outputs"
+    if root.is_symlink():
+        raise RunError("eval_outputs/ must be a directory in the project, not a symbolic link.")
+    root.mkdir(exist_ok=True)
+    if name is None:
+        return Path(mkdtemp(prefix=f"{suite_id}-", dir=root))
+
+    directory = root / name
+    try:
+        directory.mkdir()
+    except FileExistsError:
+        raise RunError(f"eval_outputs/{name} already exists. Choose a different run name.") from None
+    return directory
 
 
 def _revision() -> str | None:
@@ -41,11 +78,12 @@ def main(argv: list[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("list", help="list all nine layers and their implementation status")
     validate = commands.add_parser("validate", help="validate a dataset against a suite")
-    run = commands.add_parser("run", help="evaluate a suite and write reports to a new directory")
+    run = commands.add_parser("run", help="evaluate a suite and write reports under eval_outputs/")
     for command in (validate, run):
         command.add_argument("--layer", required=True, choices=LAYERS)
         command.add_argument("--dataset", required=True, type=Path, help="directory with manifest.json")
-    run.add_argument("--out", required=True, type=Path)
+    run.add_argument("--out", metavar="NAME", help="name under eval_outputs/ (default: unique run name)")
+    run.add_argument("--open", action="store_true", help="open the HTML report in your browser when the run finishes")
     run.add_argument("--split", choices=("calibration", "test"), default="test")
     run.add_argument("--variant", action="append", default=[], help="select a variant (repeatable)")
     run.add_argument("--seed", type=int, default=0, help="seed supplied to suite code")
@@ -73,19 +111,16 @@ def main(argv: list[str] | None = None) -> int:
             JudgeConfig(model=args.judge_model, max_calls=args.judge_max_calls)
             if args.judge_model is not None else None
         )
-        try:
-            args.out.mkdir(parents=True, exist_ok=False)
-        except FileExistsError:
-            parser.error("--out must be a new directory.")
+        directory = _reserve_output(suite.id, args.out)
         try:
             report = run_suite(
                 suite, dataset, split=args.split, variant_ids=tuple(args.variant),
                 allow_live=args.live, judge_config=config, seed=args.seed, revision=_revision()
             )
-            write_report(report, args.out)
+            write_report(report, directory)
         except BaseException:
             with suppress(OSError):
-                args.out.rmdir()
+                directory.rmdir()
             raise
     except (DatasetError, RunError) as error:
         parser.error(str(error))
@@ -94,7 +129,16 @@ def main(argv: list[str] | None = None) -> int:
     except OSError:
         parser.error("Could not read the dataset or write to the requested report directory.")
 
-    print(f"{report.suite}: {report.status}; reports in {args.out}")
+    viewer = directory / HTML_REPORT
+    print(f"{report.suite}: {report.status}; reports in {directory}")
+    print(f"Browser report: {viewer}")
+    if args.open:
+        try:
+            opened = webbrowser.open(viewer.as_uri())
+        except (OSError, webbrowser.Error):
+            opened = False
+        if not opened:
+            print("Could not open a browser. Open the report file above.", file=sys.stderr)
     return 0 if report.status == "complete" else 1
 
 

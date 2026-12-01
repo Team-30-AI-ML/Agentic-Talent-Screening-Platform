@@ -6,29 +6,32 @@ from statistics import mean
 
 import pytest
 
-from agentic_talent_screener.evaluation_v2.__main__ import main
+from agentic_talent_screener.evaluation_v2 import __main__ as cli
 from agentic_talent_screener.evaluation_v2.contracts import CaseFailure, Metric, Record, Suite, Target, Variant
 from agentic_talent_screener.evaluation_v2.datasets import DatasetError, load_dataset
 from agentic_talent_screener.evaluation_v2.judge import Evidence, JudgeConfig, JudgeError, JudgePacket, Rubric
+from agentic_talent_screener.evaluation_v2.registry import Layer
+from agentic_talent_screener.evaluation_v2.report import format_html
 from agentic_talent_screener.evaluation_v2.runner import RunError, run_suite
 
-DEMO = (
-    Path(__file__).resolve().parents[2]
-    / "src/agentic_talent_screener/evaluation_v2/datasets/ranking_demo"
-)
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+DEMO = PROJECT_ROOT / "src/agentic_talent_screener/evaluation_v2/datasets/ranking_demo"
+DEMO_ARGS = ["--layer", "matching-ranking", "--dataset", str(DEMO)]
 
 
-def test_cli_lists_layers_and_runs_the_offline_example(tmp_path, capsys):
-    assert main(["list"]) == 0
+def test_cli_lists_layers_and_runs_the_offline_example(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr(cli, "_project_root", lambda: tmp_path)
+    launches = []
+    monkeypatch.setattr(cli.webbrowser, "open", launches.append)
+    assert cli.main(["list"]) == 0
     layers = [line.split(maxsplit=2)[:2] for line in capsys.readouterr().out.splitlines()]
     assert len(layers) == 9
     assert ["matching-ranking", "example"] in layers
     assert sum(status == "planned" for _, status in layers) == 8
 
-    args = ["--layer", "matching-ranking", "--dataset", str(DEMO)]
-    assert main(["validate", *args]) == 0
-    out = tmp_path / "demo"
-    assert main(["run", *args, "--out", str(out)]) == 0
+    assert cli.main(["validate", *DEMO_ARGS]) == 0
+    out = tmp_path / "eval_outputs" / "demo"
+    assert cli.main(["run", *DEMO_ARGS, "--out", "demo"]) == 0
     raw = (out / "results.json").read_text()
     report = json.loads(raw)
     assert report["status"] == "complete"
@@ -39,10 +42,60 @@ def test_cli_lists_layers_and_runs_the_offline_example(tmp_path, capsys):
     assert report["targets"][0]["reason"] == "insufficient_sample"
     assert "C-0932" not in raw
     assert "Framework example only" in (out / "report.md").read_text()
+    viewer = out / "report.html"
+    html = viewer.read_text(encoding="utf-8")
+    assert str(viewer) in capsys.readouterr().out
+    assert "Metrics by variant" in html and "ndcg_at_5" in html
+    assert "insufficient sample" in html
+    assert "Framework example only" in html and "C-0932" not in html
+    assert not launches
     with pytest.raises(SystemExit) as error:
-        main(["run", *args, "--out", str(out)])
+        cli.main(["run", *DEMO_ARGS, "--out", "demo"])
     assert error.value.code == 2
     assert (out / "results.json").read_text() == raw
+
+
+def test_cli_uses_unique_names_in_eval_outputs_by_default(tmp_path, monkeypatch):
+    monkeypatch.setattr(cli, "_project_root", lambda: tmp_path)
+    for _ in range(2):
+        assert cli.main(["run", *DEMO_ARGS]) == 0
+    runs = list((tmp_path / "eval_outputs").iterdir())
+    assert len(runs) == 2
+    assert all(
+        (run / name).is_file()
+        for run in runs
+        for name in ("report.md", "results.json", "report.html")
+    )
+
+
+def test_cli_opens_viewer_after_writing_it(tmp_path, monkeypatch):
+    monkeypatch.setattr(cli, "_project_root", lambda: tmp_path)
+    viewer = tmp_path / "eval_outputs" / "demo" / "report.html"
+    opened = []
+
+    def open_browser(uri):
+        assert viewer.is_file()
+        opened.append(uri)
+        return True
+
+    monkeypatch.setattr(cli.webbrowser, "open", open_browser)
+    assert cli.main(["run", *DEMO_ARGS, "--out", "demo", "--open"]) == 0
+    assert opened == [viewer.as_uri()]
+
+
+@pytest.mark.parametrize("name", ["../elsewhere", "/tmp/elsewhere"])
+def test_cli_rejects_output_paths(tmp_path, monkeypatch, capsys, name):
+    monkeypatch.setattr(cli, "_project_root", lambda: tmp_path)
+    with pytest.raises(SystemExit) as error:
+        cli.main(["run", *DEMO_ARGS, "--out", name])
+    assert error.value.code == 2
+    assert "--out must be a run name" in capsys.readouterr().err
+    assert not list(tmp_path.iterdir())
+
+
+def test_cli_finds_source_checkout_from_another_directory(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    assert cli._project_root() == PROJECT_ROOT
 
 
 class Rank(Record):
@@ -167,6 +220,42 @@ def test_case_failure_preserves_other_results_but_blocks_targets(tmp_path):
     assert report.targets[0].reason == "partial_run"
 
 
+def test_browser_failure_preserves_partial_report_and_exit_code(tmp_path, capsys, monkeypatch):
+    suite = PairedSuite(fail_case="b-swapped")
+    data = write_dataset(tmp_path)
+    monkeypatch.setitem(cli.LAYERS, suite.id, Layer("Fairness", suite))
+    monkeypatch.setattr(cli, "_project_root", lambda: tmp_path)
+    viewer = tmp_path / "eval_outputs" / "partial" / "report.html"
+    attempted = []
+
+    def open_browser(uri):
+        attempted.append(uri)
+        raise cli.webbrowser.Error("browser unavailable")
+
+    monkeypatch.setattr(cli.webbrowser, "open", open_browser)
+    assert cli.main(["run", "--layer", suite.id, "--dataset", str(data), "--out", "partial", "--open"]) == 1
+    assert attempted == [viewer.as_uri()]
+    assert "Could not open a browser" in capsys.readouterr().err
+    html = viewer.read_text(encoding="utf-8")
+    assert "sample_unavailable" in html and "Reason: partial run" in html
+    assert "<details open>" in html
+
+
+def test_html_escapes_metadata_and_displays_confidence_intervals(tmp_path):
+    suite = PairedSuite()
+    suite.variants = (
+        Variant(id="baseline", description="<b>Baseline description</b>"),
+        suite.variants[1],
+    )
+    report = run_suite(suite, load_dataset(write_dataset(tmp_path), suite), revision="ref<&>")
+    aggregate = Metric(id="shift", value=2, unit="ranks", n=4, total=4, interval=(1.5, 2.5))
+    html = format_html(report.model_copy(update={"metrics": (*report.metrics, aggregate)}))
+    assert "&lt;b&gt;Baseline description&lt;/b&gt;" in html
+    assert "<b>Baseline description</b>" not in html
+    assert "ref&lt;&amp;&gt;" in html
+    assert "95% CI: [1.5, 2.5]" in html and ">Overall</th>" in html
+
+
 def test_rejects_tampered_files_and_groups_across_splits(tmp_path):
     suite = PairedSuite()
     write_dataset(tmp_path)
@@ -267,3 +356,6 @@ def test_judge_validates_verdicts_caps_calls_and_reports_failures(tmp_path):
     assert report.judge.failures == {"judge_invalid_verdict": 1, "judge_call_limit": 1}
     assert list(report.judge.rubrics) == ["test-rubric:1"]
     assert "Screened sample evidence" not in report.model_dump_json()
+    html = format_html(report)
+    assert "Judge diagnostics" in html and "judge_invalid_verdict: 1" in html
+    assert "Screened sample evidence" not in html
