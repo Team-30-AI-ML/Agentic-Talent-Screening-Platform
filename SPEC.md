@@ -255,6 +255,8 @@ Each layer must be measurable on its own.
 
 **Baselines:** plain keyword match and plain embedding match (for ranking), and a naive single-prompt LLM screener (for robustness, per the §2.1 example).
 
+**Framework status:** [`evaluation_v2`](docs/EVALUATION_V2.md) registers all nine evaluation areas and provides shared dataset, execution, metric, and optional judge contracts. The bundled offline ranking example uses a single synthetic pool and preset matcher links. The team still needs to curate the evaluation datasets, define each suite's metrics and targets, and run the benchmarks. The table above describes the evaluation plan.
+
 ## 9. Data
 
 Resumes are PII by nature, so we separate two concerns: what data we **build and evaluate** the system with, and how the system **handles candidate data at runtime**.
