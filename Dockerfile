@@ -10,8 +10,9 @@ RUN npm ci
 COPY frontend/ ./
 RUN npm run build
 
-# --- 2. Shared Python base -----------------------------------------------------------------------------
-FROM python:3.12-slim-bookworm AS python-base
+# --- 2. Python app ------------------------------------------------------------------------------------
+# Trixie has a SQLite runtime that accepts NULL in legacy JSON CHECK constraints.
+FROM python:3.12-slim-trixie AS app
 COPY --from=ghcr.io/astral-sh/uv:0.9.17 /uv /uvx /bin/
 
 ENV UV_COMPILE_BYTECODE=1 \
@@ -29,7 +30,7 @@ ENV UV_COMPILE_BYTECODE=1 \
 
 # Runtime libraries Docling's PDF/image stack loads.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 \
+ && apt-get install -y --no-install-recommends libgl1 libglib2.0-0t64 \
  && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

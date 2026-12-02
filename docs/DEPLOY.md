@@ -38,6 +38,9 @@ cleaned environment from its dependency stage, so the runtime image does not car
 CI logs the compressed layer size for each architecture and compares it with the previous `edge` image.
 Docling's PDF models need about 2 GB of RAM, and 4 GB is comfortable.
 
+For an existing workflow database, use a runtime where SQLite returns SQL `NULL` for `json_valid(NULL)`.
+The container uses Debian Trixie for this behavior. Keep the existing data volume when you update the image.
+
 ## Live demo in GitHub Codespaces
 
 1. On GitHub, set your own **Codespaces secret** `OPENROUTER_API_KEY` (Settings → Codespaces → Secrets) and give it

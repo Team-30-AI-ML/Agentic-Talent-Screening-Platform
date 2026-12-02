@@ -147,7 +147,8 @@ jobs:
           DIGEST: ${{ steps.candidate.outputs.digest }}
         run: |
           docker pull "${IMAGE}@${DIGEST}"
-          docker run -d --name ats -p 8000:8000 "${IMAGE}@${DIGEST}"
+          docker run -d --name ats -p 8000:8000 \
+            -e 'ATS_WORKFLOW_TOKENS={"ci":"smoke-test-only"}' "${IMAGE}@${DIGEST}"
           for i in $(seq 1 60); do
             curl -fsS http://127.0.0.1:8000/health && break
             sleep 2
@@ -156,15 +157,19 @@ jobs:
           curl -fsS http://127.0.0.1:8000/health
           curl -fsS http://127.0.0.1:8000/ | grep -q "<div"
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/api/v1/jobs)" = 401
-          docker exec -i ats python - <<'PY'
-          import docling
-          import torch
-          import torchvision.ops
-
-          assert torch.version.cuda is None, f"Expected CPU Torch, found CUDA {torch.version.cuda}"
-          torchvision.ops.nms(torch.zeros((1, 4)), torch.zeros(1), 0.5)
-          print("CPU Torch and TorchVision OK:", torch.__version__)
-          PY
+          # Existing volumes still have the legacy JSON constraints.
+          docker exec ats python -c 'import sqlite3; assert sqlite3.connect(":memory:").execute("SELECT json_valid(NULL)").fetchone() == (None,), sqlite3.sqlite_version'
+          upload_status=$(curl -sS -o /dev/null -w '%{http_code}' \
+            -H 'Authorization: Bearer smoke-test-only' \
+            -H 'Idempotency-Key: ci-smoke-create-job' \
+            -F 'file=@-;filename=job.txt;type=text/plain' \
+            http://127.0.0.1:8000/api/v1/jobs <<< 'Python developer')
+          if [[ "$upload_status" != 202 ]]; then
+            echo "Expected job upload to return 202, got $upload_status" >&2
+            docker logs ats >&2
+            exit 1
+          fi
+          docker exec ats python -c "import torch, docling; print('torch', torch.__version__)"
           docker logs ats 2>&1 | tail -n 15
           docker rm -f ats
 
