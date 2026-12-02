@@ -38,6 +38,49 @@ of the report. The CLI exits `0` for a complete run, `1` for a partial run, or `
 for invalid input or configuration. Missing or missed targets are reported
 independently of the exit status.
 
+## Run the JD-analysis reliability suite
+
+```sh
+JD_DATASET=src/agentic_talent_screener/evaluation_v2/datasets/jd_analysis
+uv run python -m agentic_talent_screener.evaluation_v2 validate \
+  --layer jd-analysis --dataset "$JD_DATASET"
+uv run python -m agentic_talent_screener.evaluation_v2 run \
+  --layer jd-analysis --dataset "$JD_DATASET" --variant luna --live
+```
+
+The suite calls production JD drafting with reasoning disabled, as the worker does.
+The hosted variants are `luna`, `deepseek`, and `qwen`; omit `--variant` to compare
+all three on the same inputs. Set `OPENROUTER_API_KEY` before a live run. Each
+selected model gets 12 initial draft requests. Drafts that fail citation validation
+can trigger one targeted repair request; both request types can have transport retries.
+Case timings include any repair.
+
+The versioned dataset has three fictional role families inspired by the sample
+Senior Staff AI Engineer, Senior Software Engineer (AI/ML), and Staff ML Engineer
+JDs. The original postings aren't included. Each family has four text cases in
+the test split: control, line-wrapped, boilerplate-heavy, and paraphrased. Every
+case has three labelled qualifications and one labelled hiring-logistics
+passage. Labels are synthetic by construction; reviewer agreement wasn't
+measured. Keep each family together if introducing a calibration split.
+
+**Annotation rubric and denominators**
+
+| Metric | What counts |
+|---|---|
+| `valid_draft_rate` | Share of measured JDs that produced a draft accepted by production validation. JSON, schema, and citation rejections count as misses. Model request failures such as an unavailable provider are reported separately and excluded from `n`, but included in `total`. |
+| `family_pass_rate` | Share of multi-case families whose every input produced a valid draft. A family with a model request failure is excluded from `n`. |
+| `anchor_recall` | Share of labelled qualifications in valid drafts where one requirement contains all anchor terms in both its criterion text and its source quote. Case, punctuation and line wrapping are ignored. |
+| `labelled_requirement_success_rate` | Share of labelled qualifications in valid drafts that meet the anchor check and preserve explicit qualification provenance, M/P priority, and the labelled minimum years (or its absence). Where labelled, the grouping and option terms, preferred option, and substitute must also match. An unlabelled option preference is expected to be absent on these fixtures. |
+| `non_scoring_passage_recall` | Share of labelled hiring-logistics passages in valid drafts that appear as verbatim text under `not_used_for_scoring`. |
+
+For the three content metrics, `total` includes labels from every attempted JD
+and `n` covers only valid drafts. This is a deterministic check of selected
+anchors; it doesn't measure semantic equivalence, precision on extra criteria,
+or PDF extraction. Reports retain model IDs, timings, input conditions, and safe
+failure codes. A draft rejection makes the runner report the run as partial,
+and still counts toward the reliability metric. The sample has three role
+families, so there are no pass/fail targets for this pilot.
+
 ## Build a suite
 
 1. **Write an annotation rubric and freeze the dataset.** Follow [SPEC §9.1](../SPEC.md#91-development--evaluation-data).

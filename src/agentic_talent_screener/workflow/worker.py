@@ -9,6 +9,7 @@ from time import monotonic, sleep
 
 from agentic_talent_screener.api.config import get_settings
 from agentic_talent_screener.file_logging import exception_site, log_to_file
+from agentic_talent_screener.job_analysis import LOGGER as JOB_ANALYSIS_LOGGER
 from agentic_talent_screener.job_analysis import JobAnalysisError
 from agentic_talent_screener.llm import LOGGER as MODEL_LOGGER, model_log_context
 from agentic_talent_screener.workflow import intake, requirements, scoring
@@ -237,7 +238,7 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     settings = get_settings()
     store = Store(settings.workflow_db)
-    with log_to_file(settings.log_dir / "worker.log", WORKFLOW_LOGGER, MODEL_LOGGER):
+    with log_to_file(settings.log_dir / "worker.log", WORKFLOW_LOGGER, MODEL_LOGGER, JOB_ANALYSIS_LOGGER):
         LOGGER.info("Workflow worker started")
         try:
             if args.once:

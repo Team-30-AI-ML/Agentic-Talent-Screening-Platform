@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from .contracts import Suite
+from .suites.jd_analysis import JDAnalysis
 from .suites.ranking_demo import RankingDemo
 
 
@@ -21,7 +22,7 @@ class Layer:
 
 LAYERS = {
     "extraction": Layer("Extraction"),
-    "jd-analysis": Layer("JD analysis"),
+    "jd-analysis": Layer("JD analysis", JDAnalysis()),
     "matching-ranking": Layer("Matching & ranking", RankingDemo()),
     "explanations": Layer("Explanations"),
     "robustness": Layer("Robustness"),

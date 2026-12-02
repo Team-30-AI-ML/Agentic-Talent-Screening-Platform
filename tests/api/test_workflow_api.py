@@ -716,7 +716,10 @@ def test_worker_copies_draft_quotes_from_uploaded_jd_after_invalid_citation(clie
         "not_used_for_scoring": [{"start": 3, "end": 3}],
     }
     monkeypatch.setattr(requirements, "draft_requirement_profile", job_analysis.draft_requirement_profile)
-    monkeypatch.setattr(job_analysis, "chat_json", lambda *args, **kwargs: output)
+    repair = {"requirements": [{"requirement_number": 1, "source_lines": {"start": 2, "end": 99}}]}
+    monkeypatch.setattr(job_analysis, "chat_json", lambda *args, schema_name, **kwargs: (
+        repair if schema_name == "job_analysis_citation_repair" else output
+    ))
 
     assert run_once(store)
     failed = get(client, draft_path)
@@ -724,7 +727,7 @@ def test_worker_copies_draft_quotes_from_uploaded_jd_after_invalid_citation(clie
     assert failed["error"]["code"] == "DRAFT_SOURCE_INVALID"
     assert failed["actions"]["retry"]["allowed"]
 
-    output["requirements"][0]["source_lines"]["end"] = 2
+    repair["requirements"][0]["source_lines"]["end"] = 2
     post(client, f"{draft_path}/retry", data={"expected_revision": failed["revision"]})
     assert run_once(store)
     ready = get(client, draft_path)
