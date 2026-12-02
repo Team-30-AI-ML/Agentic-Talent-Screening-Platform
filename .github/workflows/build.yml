@@ -173,6 +173,32 @@ jobs:
           docker logs ats 2>&1 | tail -n 15
           docker rm -f ats
 
+      - name: Compare compressed image sizes
+        env:
+          IMAGE: ${{ steps.prepare.outputs.image }}
+          DIGEST: ${{ steps.candidate.outputs.digest }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          image_bytes() {
+            local manifest platform_digest
+            manifest=$(docker buildx imagetools inspect --raw "$1") || return
+            platform_digest=$(jq -r --arg arch "$ARCH" \
+              '.manifests[]? | select(.platform.os == "linux" and .platform.architecture == $arch) | .digest' \
+              <<< "$manifest") || return
+            if [[ -n "$platform_digest" ]]; then
+              manifest=$(docker buildx imagetools inspect --raw "$IMAGE@$platform_digest") || return
+            fi
+            jq -er '.layers | map(.size) | add' <<< "$manifest"
+          }
+          candidate_bytes=$(image_bytes "$IMAGE@$DIGEST")
+          echo "Candidate linux/$ARCH: $candidate_bytes compressed layer bytes"
+          if edge_bytes=$(image_bytes "$IMAGE:edge" 2>/dev/null); then
+            echo "Previous edge linux/$ARCH: $edge_bytes compressed layer bytes"
+            echo "Candidate minus previous edge: $((candidate_bytes - edge_bytes)) bytes"
+          else
+            echo "No comparable edge image found for linux/$ARCH."
+          fi
+
       - name: Record tested digest
         run: |
           mkdir -p /tmp/digests
