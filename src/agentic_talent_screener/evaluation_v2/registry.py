@@ -1,0 +1,32 @@
+"""Explicit registry of all nine SPEC §8 layers."""
+
+from dataclasses import dataclass
+from typing import Literal
+
+from .contracts import Suite
+from .suites.ranking_demo import RankingDemo
+
+
+@dataclass(frozen=True)
+class Layer:
+    title: str
+    suite: Suite | None = None
+
+    @property
+    def status(self) -> Literal["planned", "example", "ready"]:
+        if self.suite is None:
+            return "planned"
+        return "example" if self.suite.is_example else "ready"
+
+
+LAYERS = {
+    "extraction": Layer("Extraction"),
+    "jd-analysis": Layer("JD analysis"),
+    "matching-ranking": Layer("Matching & ranking", RankingDemo()),
+    "explanations": Layer("Explanations"),
+    "robustness": Layer("Robustness"),
+    "detection": Layer("Detection"),
+    "fairness": Layer("Fairness"),
+    "efficiency": Layer("Efficiency"),
+    "agent-reliability": Layer("Agent reliability"),
+}

@@ -231,6 +231,52 @@ def _safe_http_error(response: requests.Response) -> str:
     return f"OpenRouter request failed ({response.status_code}); {_safe_response_shape(body)}"
 
 
+def openrouter_decision(
+    *, state: str, questions: dict[str, Any], model: str, timeout: float = 120,
+) -> dict[str, Any]:
+    """Call OpenRouter's typed Decisions API without exposing state in logs."""
+    settings = LLMSettings()
+    context = _request_context("openrouter", "l3_nli_decision", model)
+    if settings.openrouter_api_key is None:
+        LOGGER.warning("Model request failed: %s reason=missing_api_key", context)
+        raise RuntimeError("OPENROUTER_API_KEY is not set. Add it to the environment or the project's .env file.")
+    base = settings.openrouter_base_url.rstrip("/")
+    if base.endswith("/v1"):
+        base = base[:-3]
+    url = f"{base}/alpha/decisions"
+    headers = {"Authorization": f"Bearer {settings.openrouter_api_key.get_secret_value()}",
+               "Content-Type": "application/json"}
+    payload = {"model": model, "state": state, "questions": questions}
+    attempts = settings.llm_max_retries + 1
+    for attempt in range(attempts):
+        last_attempt = attempt + 1 == attempts
+        started = time.monotonic()
+        try:
+            response = requests.post(url, json=payload, headers=headers, timeout=timeout)
+        except requests.RequestException as error:
+            if last_attempt:
+                LOGGER.warning("Model request failed: %s reason=network_error error=%s elapsed=%.1fs",
+                               context, type(error).__name__, time.monotonic() - started)
+                raise ConnectionError("OpenRouter Decisions model unreachable.") from None
+            time.sleep(_retry_delay(attempt, None))
+            continue
+        if response.status_code in _RETRYABLE_STATUS and not last_attempt:
+            time.sleep(_retry_delay(attempt, response))
+            continue
+        if not response.ok:
+            LOGGER.warning("Model request failed: %s reason=http_error http_status=%s elapsed=%.1fs",
+                           context, response.status_code, time.monotonic() - started)
+            raise ConnectionError(_safe_http_error(response))
+        try:
+            body = response.json()
+        except (TypeError, ValueError):
+            raise ValueError("OpenRouter Decisions returned invalid JSON.") from None
+        if not isinstance(body, dict):
+            raise ValueError("OpenRouter Decisions returned an invalid response object.")
+        return body
+    raise AssertionError("unreachable")
+
+
 def chat_json(
     messages: list[dict[str, str]],
     *,

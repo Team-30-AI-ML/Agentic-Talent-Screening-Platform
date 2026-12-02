@@ -44,7 +44,7 @@ All inputs and outputs are frozen Pydantic models (`extra="forbid"`).
    - **Status defaults:** JD qualifications start active; responsibilities and model suggestions start **inactive** until a reviewer activates them.
    - The profile also lists JD content `not_used_for_scoring`.
 
-2. **`VerifiedProfile`** (Untrusted Lane output, from the Evidence Verifier via the intake adapter, `RESUME_INTAKE_SPEC.md` §3.4):
+2. **`VerifiedProfile`** (Untrusted Lane output, from the Evidence Verifier via the intake adapter, [RESUME_INTAKE_SPEC.md](RESUME_INTAKE_SPEC.md) §3.4):
    - Identified strictly by `BlindCandidateId` (`^C-\d{4}$`).
    - **PII guardrail:** rejects any payload containing forbidden identity fields (`name`, `email`, `phone`, `gender`, `college`, `university`, `employer`, `linkedin`, etc.).
    - **`facts`:** a flat list of free-text `Fact`s, each with a unique `fact_id`, a `kind` (`skill` / `experience` / `project` / `education` / `certification`), a `statement`, an `evidence_level` (E0–E4), raw `dates` strings (no durations) and cited `Span`s. A `Span` is `location` (`p<page>:s<4 digits>`, e.g. `p1:s0014`), `quote` (the bounded, PII-screened text of the span; never the claim) and `visible`. There are no structured roles, projects or education records: the Matching Agent reads titles, levels and fields from the text.

@@ -30,8 +30,9 @@ Three core pillars:
 | File | Purpose |
 |---|---|
 | `SPEC.md` | Working specification (draft) and the single source of truth for project intent. |
-| `RESUME_INTAKE_SPEC.md` | Companion spec for the resume intake lane (L0–L3). `SPEC.md` wins on conflicts. |
+| `docs/RESUME_INTAKE_SPEC.md` | Companion spec for the resume intake lane (L0–L3). `SPEC.md` wins on conflicts. |
 | `docs/RANKING_SPEC.md`, `docs/HR_SCORING_GUIDE.md` | Ranking module spec, and a plain-language guide to scoring for HR. |
+| [`src/agentic_talent_screener/evaluation_v2/`](src/agentic_talent_screener/evaluation_v2/), [`docs/EVALUATION_V2.md`](docs/EVALUATION_V2.md) | Shared runner for the nine evaluation areas in `SPEC.md` §8, with an offline ranking example and a guide to adding suites, datasets, metrics, and an optional LLM judge. |
 | `docs/examples/` | Worked examples supporting the spec (e.g. draft requirement profiles for sample JDs). Illustrative, not decisions. |
 | `src/agentic_talent_screener/` | Code: `api/` (FastAPI app), `ranking/`, `resume_intake/`, `job_analysis.py`. Tests are in `tests/`. |
 | `README.md` | Short project intent and dev commands. |

@@ -29,7 +29,16 @@ from .l3_evidence_verifier import (
     VerifiedCandidateProfile,
     merge_verified_profiles,
 )
-from .nli import DEFAULT_NLI_MODEL, OllamaVerifier, OpenRouterVerifier, SupportVerifier
+from .nli import (
+    DEFAULT_L3_DECISIONS_MODEL,
+    DEFAULT_L3_FALLBACK_MODEL,
+    DEFAULT_NLI_MODEL,
+    FallbackVerifier,
+    OllamaVerifier,
+    OpenRouterDecisionsVerifier,
+    OpenRouterVerifier,
+    SupportVerifier,
+)
 
 
 class StrictModel(BaseModel):
@@ -180,7 +189,7 @@ def normalize_resume(
     l1b_model: str | None = None,
     show_progress: bool = True,
     stop_after_l2: bool = False,
-    l3_verifier: Literal["deterministic", "ollama", "openrouter"] = "openrouter",
+    l3_verifier: Literal["deterministic", "ollama", "openrouter", "openrouter-chat"] = "openrouter",
     l3_model: str | None = None,
     support_verifier: SupportVerifier | None = None,
     candidate_id: str | None = None,
@@ -190,7 +199,7 @@ def normalize_resume(
     """Run intake hooks and optionally stop after schema-validated L2 for development evaluation."""
     model = model or default_llm_model()
     context = IntakeContext(resume_path=Path(resume_path), model=model, l1b_model=l1b_model or model)
-    if l3_verifier not in {"deterministic", "ollama", "openrouter"}:
+    if l3_verifier not in {"deterministic", "ollama", "openrouter", "openrouter-chat"}:
         raise ValueError("Unknown L3 verifier.")
     if not stop_after_l2:
         if support_verifier is not None:
@@ -198,6 +207,11 @@ def normalize_resume(
         elif l3_verifier == "ollama":
             context.support_verifier = OllamaVerifier(l3_model or DEFAULT_NLI_MODEL)
         elif l3_verifier == "openrouter":
+            context.support_verifier = FallbackVerifier(
+                OpenRouterDecisionsVerifier(l3_model or DEFAULT_L3_DECISIONS_MODEL),
+                OpenRouterVerifier(DEFAULT_L3_FALLBACK_MODEL),
+            )
+        elif l3_verifier == "openrouter-chat":
             context.support_verifier = OpenRouterVerifier(l3_model or default_llm_model())
 
     _progress("[hooks] Running ordered L0/L1 pre-LLM hooks...", show_progress)
@@ -339,7 +353,8 @@ def main() -> None:
     parser.add_argument("--model", default=None, help="OpenRouter model ID (default: $ATS_LLM_MODEL)")
     parser.add_argument("--l1b-model", default=None, help="OpenRouter model ID for L1b (default: same as --model)")
     parser.add_argument("--quiet", action="store_true", help="Suppress progress messages")
-    parser.add_argument("--l3-verifier", choices=("deterministic", "ollama", "openrouter"), default="openrouter")
+    parser.add_argument("--l3-verifier", choices=("deterministic", "ollama", "openrouter", "openrouter-chat"),
+                        default="openrouter")
     parser.add_argument("--l3-model", default=None,
                         help="OpenRouter model ID for L3 NLI (default: $ATS_LLM_MODEL); a local tag with --l3-verifier ollama")
     parser.add_argument(
