@@ -4,6 +4,7 @@ import sys
 from threading import Event
 from uuid import uuid4
 
+import pymupdf
 import pytest
 from fastapi.testclient import TestClient
 
@@ -683,6 +684,56 @@ def test_worker_file_logs_explain_model_failure_without_request_or_response_text
     assert "finish_reason=length" in file_log and "error=RuntimeError at=llm.py:" in file_log
     for sensitive in ("Python developer", "private model output", "private fixture credential"):
         assert sensitive not in file_log and sensitive not in caplog.text
+
+
+@pytest.mark.parametrize("extension", ["txt", "pdf"])
+def test_worker_copies_draft_quotes_from_uploaded_jd_after_invalid_citation(clients, monkeypatch, extension):
+    client, store, _ = clients
+    quote = "3-5 years using Python."
+    logistics = "Interviews take place over video."
+    jd = f"Python engineer\n{quote}\n{logistics}"
+    if extension == "pdf":
+        with pymupdf.open() as pdf:
+            pdf.new_page().insert_text((72, 72), jd)
+            data = pdf.tobytes()
+    else:
+        data = jd.encode("utf-8")
+    created = post(client, JOBS, files={"file": (f"job.{extension}", data)})
+    draft_path = created.headers["location"]
+    output = {
+        "role_title": "Python engineer",
+        "requirements": [{
+            "statement": "Python experience",
+            "kind": "experience",
+            "options": [{"text": "Python"}],
+            "combine": "all_of",
+            "priority": "M",
+            "weight": 5,
+            "provenance": "jd_qualification",
+            "min_years": 3,
+            "source_lines": {"start": 2, "end": 99},
+        }],
+        "not_used_for_scoring": [{"start": 3, "end": 3}],
+    }
+    monkeypatch.setattr(requirements, "draft_requirement_profile", job_analysis.draft_requirement_profile)
+    monkeypatch.setattr(job_analysis, "chat_json", lambda *args, **kwargs: output)
+
+    assert run_once(store)
+    failed = get(client, draft_path)
+    assert failed["status"] == "failed"
+    assert failed["error"]["code"] == "DRAFT_SOURCE_INVALID"
+    assert failed["actions"]["retry"]["allowed"]
+
+    output["requirements"][0]["source_lines"]["end"] = 2
+    post(client, f"{draft_path}/retry", data={"expected_revision": failed["revision"]})
+    assert run_once(store)
+    ready = get(client, draft_path)
+    assert ready["status"] == "ready"
+    assert ready["jd_id"] == failed["jd_id"]
+    assert ready["requirements"][0]["quote"] == quote
+    assert ready["requirements"][0]["min_years"] == 3
+    assert "source_lines" not in ready["requirements"][0]
+    assert ready["not_used_for_scoring"] == [logistics]
 
 
 def test_failed_jd_can_be_replaced_and_stale_plan_requires_confirmation(clients):

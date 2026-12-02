@@ -163,6 +163,13 @@ def fail(task: Task, failure: Exception, elapsed: float) -> None:
     safe = failure if isinstance(failure, WorkflowError) else WorkflowError(
         503, "PROCESSING_FAILED", "Processing could not finish. Retry the operation.", retryable=True,
     )
+    if isinstance(failure, JobAnalysisError) and failure.diagnostic in {
+        "invalid_requirement_source_lines", "invalid_non_scoring_source_lines",
+    }:
+        safe = WorkflowError(
+            503, "DRAFT_SOURCE_INVALID",
+            "The draft cited invalid lines in the job description. Retry drafting.", retryable=True,
+        )
     with task.store.transaction(write=True) as db:
         row = task.current(db)
         stage = "score_pool" if task.table == "scoring_runs" else row["stage"]
