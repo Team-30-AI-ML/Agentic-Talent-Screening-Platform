@@ -36,6 +36,9 @@ volume. With `ATS_ENVIRONMENT=production` the container refuses to start without
 The image uses the CPU build of the torch version in `uv.lock`, so it carries no CUDA libraries. Docling's PDF
 models need about 2 GB of RAM, and 4 GB is comfortable.
 
+For an existing workflow database, use a runtime where SQLite returns SQL `NULL` for `json_valid(NULL)`.
+The container uses Debian Trixie for this behavior. Keep the existing data volume when you update the image.
+
 ## Live demo in GitHub Codespaces
 
 1. On GitHub, set your own **Codespaces secret** `OPENROUTER_API_KEY` (Settings → Codespaces → Secrets) and give it
