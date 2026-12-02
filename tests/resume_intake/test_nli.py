@@ -9,7 +9,9 @@ from agentic_talent_screener.resume_intake.l2_resume_agent import (
     AgentOutput, ExtractionQuality, IdentityEnvelope, ProposedClaim,
 )
 from agentic_talent_screener.resume_intake.l3_evidence_verifier import verify_agent_output
-from agentic_talent_screener.resume_intake.nli import NliUnavailable, OllamaVerifier, OpenRouterVerifier, parse_verdict
+from agentic_talent_screener.resume_intake.nli import (
+    FallbackVerifier, NliUnavailable, OllamaVerifier, OpenRouterDecisionsVerifier, OpenRouterVerifier, parse_verdict,
+)
 
 
 def output(value="Created Python data pipelines", spans=None):
@@ -158,6 +160,45 @@ def test_openrouter_verifier_fails_closed_on_oversize_and_bad_reply(monkeypatch)
     monkeypatch.setattr(llm, "chat_json", lambda *_a, **_k: {"verdict": "invented"})
     with pytest.raises(NliUnavailable, match="INVALID_RESPONSE"):
         OpenRouterVerifier().verify("claim", "evidence")
+
+
+def test_openrouter_decisions_verifier_uses_typed_choice_and_exact_cost(monkeypatch):
+    captured = {}
+
+    def decision(**kwargs):
+        captured.update(kwargs)
+        return {"answers": {"l3_verdict": {"type": "choice", "choice": "entailed"}},
+                "usage": {"cost": 0.000012}}
+
+    monkeypatch.setattr(llm, "openrouter_decision", decision)
+    verifier = OpenRouterDecisionsVerifier("liquid/d1.2-ultra")
+    assert verifier.verify("Used Python", "Built with Python") == "entailed"
+    assert verifier.last_cost_usd == pytest.approx(0.000012)
+    assert captured["questions"]["l3_verdict"]["type"] == "choice"
+    assert set(captured["questions"]["l3_verdict"]["criteria"]) == {"entailed", "contradicted", "insufficient_evidence"}
+
+
+def test_openrouter_decisions_verifier_fails_closed_on_bad_choice_or_cost(monkeypatch):
+    monkeypatch.setattr(llm, "openrouter_decision", lambda **_kwargs: {
+        "answers": {"l3_verdict": {"type": "choice", "choice": "other"}}, "usage": {"cost": 0.1},
+    })
+    with pytest.raises(NliUnavailable, match="INVALID_RESPONSE"):
+        OpenRouterDecisionsVerifier("liquid/d1.2-ultra").verify("claim", "evidence")
+
+
+def test_fallback_verifier_uses_deepseek_only_when_liquid_is_unavailable():
+    class Primary:
+        model = "liquid/d1.2-ultra"
+        def verify(self, *_): raise NliUnavailable("L3_NLI_UNAVAILABLE")
+
+    class Secondary:
+        model = "deepseek/deepseek-v4.1-flash-1017"
+        def verify(self, *_): return "entailed"
+
+    verifier = FallbackVerifier(Primary(), Secondary())
+    assert verifier.verify("claim", "evidence") == "entailed"
+    assert verifier.last_model == Secondary.model
+    assert verifier.model == "liquid/d1.2-ultra -> deepseek/deepseek-v4.1-flash-1017"
 
 
 def test_oversized_packet_and_bad_provider_reply_fail_closed(monkeypatch):

@@ -3,8 +3,9 @@ from __future__ import annotations
 import json
 import pytest
 
-from agentic_talent_screener.evaluation.nli import (
-    evaluate, group_keys, make_splits, metrics, synthetic_pairs, write_jsonl,
+from agentic_talent_screener.evaluation_v2.nli import (
+    benchmark_csv_to_pairs, compare_nli_runs, evaluate, group_keys, make_splits,
+    metrics, synthetic_pairs, write_jsonl,
 )
 from agentic_talent_screener.evaluation.nli_training import (
     encode_example, prepare_run_directory, training_arguments_kwargs,
@@ -164,7 +165,7 @@ def test_notebook_runner_exposes_child_output_and_saves_traceback(tmp_path, monk
 def test_evaluation_saves_reproducible_results_and_stops_on_provider_failure(tmp_path, monkeypatch):
     from agentic_talent_screener import llm
     from agentic_talent_screener.resume_intake.nli import NliUnavailable
-    from agentic_talent_screener.evaluation import nli
+    from agentic_talent_screener.evaluation_v2 import nli
     monkeypatch.setattr(llm, "ollama_model_digest", lambda _: "sha-test")
     class Fake:
         def __init__(self, *_): pass
@@ -179,3 +180,40 @@ def test_evaluation_saves_reproducible_results_and_stops_on_provider_failure(tmp
     assert (tmp_path / "results" / "report.md").exists()
     with pytest.raises(ValueError, match="overwritten"):
         evaluate(path, tmp_path / "results", "model", limit=9)
+
+
+def test_hosted_evaluation_and_comparison_use_the_same_fixed_pairs(tmp_path, monkeypatch):
+    from agentic_talent_screener.evaluation_v2 import nli
+
+    class Fake:
+        def __init__(self, *_): pass
+        def verify(self, claim, _evidence):
+            return "entailed" if claim.endswith("0") else "contradicted"
+
+    monkeypatch.setattr(nli, "OpenRouterVerifier", Fake)
+    pairs = tmp_path / "pairs.jsonl"
+    write_jsonl(pairs, examples("hosted", 9))
+    first = evaluate(pairs, tmp_path / "one", "example/one", limit=9, backend="openrouter")
+    second = evaluate(pairs, tmp_path / "two", "example/two", limit=9, backend="openrouter")
+    assert first["backend"] == "openrouter" and first["model_digest"] is None
+    assert second["selected_ids_sha256"] == first["selected_ids_sha256"]
+    comparison = compare_nli_runs([tmp_path / "one" / "results.json", tmp_path / "two" / "results.json"],
+                                  tmp_path / "comparison")
+    assert len(comparison["runs"]) == 2
+    assert "winner" not in comparison
+    assert (tmp_path / "comparison" / "comparison.csv").exists()
+
+
+def test_benchmark_csv_conversion_requires_all_three_labels(tmp_path):
+    csv_path = tmp_path / "benchmark.csv"
+    csv_path.write_text(
+        "pair_id,candidate_id,claim,cited_evidence,gold_label,construction\n"
+        "p1,c1,one,evidence,entailed,literal\n"
+        "p2,c1,two,evidence,contradicted,negation\n"
+        "p3,c1,three,evidence,insufficient_evidence,inflation\n",
+        encoding="utf-8",
+    )
+    out = tmp_path / "pairs.jsonl"
+    summary = benchmark_csv_to_pairs(csv_path, out)
+    assert summary["distribution"] == {"entailed": 1, "contradicted": 1, "insufficient_evidence": 1}
+    assert {row["source"] for row in (json.loads(line) for line in out.read_text().splitlines())} == {"synthetic-construction"}
