@@ -9,18 +9,18 @@ The whole platform ships as one unit: the FastAPI API, the durable worker and th
 1. **Name PRs with [Conventional Commits](https://www.conventionalcommits.org/)** (`feat: …`, `fix: …`, `docs: …`,
    `feat!: …` for a breaking change). Version bumps and the changelog are built from these titles and commit
    messages. A title in any other form is left out of the changelog and does not bump the version.
-2. **Every merge to `main`:**
-   - CI runs the test suite and builds the wheel, the frontend bundle and the Docker image.
-   - It publishes the image, for both x86 and ARM, as `ghcr.io/asinzuar/agentic-talent-screening-platform:edge` (and `:sha-<commit>`). Each architecture is built natively and smoke-tested before it is pushed.
+2. **Every pull request:** CI runs the test suite and builds the Python and frontend packages. It does not build a Docker image.
+3. **Every merge to `main`:**
+   - CI builds each image architecture once and pushes it by digest to GHCR.
+   - CI smoke-tests those exact pushed images. If both tests pass, it creates the multi-architecture `candidate`, `edge`, and commit-SHA tags from those digests. It does not rebuild the image.
+   - CI copies the root Compose file to the DigitalOcean droplet and updates the running service to the `edge` image over SSH.
    - The separate [release-please](https://github.com/googleapis/release-please) workflow opens or updates a **"release X.Y.Z"** PR. That PR bumps `pyproject.toml` (and the project version in `uv.lock`) and updates `CHANGELOG.md`.
-3. **Merging the release PR** tags `vX.Y.Z`, creates the GitHub Release (changelog, wheel, sdist, frontend
-   bundle, Oracle VM kit) and publishes the image as `:X.Y.Z`, `:X.Y` and `:latest`.
+4. **Merging the release PR** creates the GitHub Release. CI builds and attaches the wheel, sdist, frontend
+   bundle and Oracle VM kit. It adds `:X.Y.Z`, `:X.Y` and `:latest` tags to the image digest already built for
+   that release commit; it does not build another image.
 
 The version follows SemVer. Before 1.0, `feat` bumps the minor version, `fix` bumps the patch, and a breaking
 change bumps the minor version. `/health` reports the running version.
-
-PRs that change the build or deploy files (`Dockerfile`, `deploy/`, the workflows, `pyproject.toml`, `uv.lock`
-or the frontend's package files) get the same package and image smoke tests as a dry run. The dry run publishes nothing.
 
 ## Run a release anywhere (Docker)
 
@@ -62,12 +62,17 @@ Codespaces a month, which is about 60 hours on the default 2-core machine. Stop 
   not use that token.
 - After the first publish, check that the package `agentic-talent-screening-platform` is **public** (Packages →
   Package settings), so `docker compose up` works without logging in.
+- For DigitalOcean auto-deploys, set Actions variables `DROPLET_HOST`, `DROPLET_USER`, and `DROPLET_PATH`.
+  Set Actions secrets `DROPLET_SSH_PRIVATE_KEY` and `DROPLET_KNOWN_HOSTS`. The deploy user needs SSH access,
+  Docker Compose access, and permission to read the droplet's `.env` file.
+- The deploy job preserves the existing `.env` and data volume. Keep the service's Compose project name and
+  deployment directory stable so Compose continues to use the same named volume.
 
 ## The shared sandbox: Oracle Cloud "Always Free" VM
 
 An always-on sandbox at a stable HTTPS address. It costs **$0** on Oracle's Always Free tier (Ampere ARM, up to 4
 cores and 24 GB RAM, with a persistent disk). The VM pulls images from ghcr.io, so CI needs no secrets or SSH
-access to it.
+access to it. The Oracle VM kit is a release artifact that contains the Compose file and setup assets.
 
 **One-time setup (VM owner):**
 

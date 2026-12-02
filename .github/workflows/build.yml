@@ -1,24 +1,10 @@
-# Test and package the application, then build and publish its container.
-# This workflow never requests pull-request write access.
+# Run PR checks, publish one tested image after merge, and attach release assets.
 name: Build and Package
 
 on:
   push:
     branches: [main]
   pull_request:
-    paths:
-      - Dockerfile
-      - .dockerignore
-      - docker-compose.yml
-      - deploy/**
-      - .devcontainer/**
-      - .github/workflows/**
-      - release-please-config.json
-      - .release-please-manifest.json
-      - pyproject.toml
-      - uv.lock
-      - frontend/package.json
-      - frontend/package-lock.json
   release:
     types: [published]
   workflow_dispatch:
@@ -36,6 +22,12 @@ env:
 
 jobs:
   package:
+    if: >-
+      ${{
+        github.event_name == 'pull_request' ||
+        github.event_name == 'release' ||
+        github.event_name == 'workflow_dispatch'
+      }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -85,7 +77,6 @@ jobs:
           path: dist/
           retention-days: 14
 
-  # Release assets need contents:write, but never pull-requests:write.
   release-assets:
     needs: package
     if: github.event_name == 'release'
@@ -103,58 +94,60 @@ jobs:
           TAG: ${{ github.event.release.tag_name }}
         run: gh release upload "$TAG" dist/* --clobber
 
-  # Build natively on each architecture, smoke-test, then push by digest.
+  # Build and smoke-test each architecture once, using the pushed digest.
   image:
-    needs: package
-    if: ${{ !cancelled() && needs.package.result == 'success' }}
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     strategy:
       fail-fast: true
       matrix:
         include:
           - platform: linux/amd64
+            arch: amd64
             runner: ubuntu-latest
           - platform: linux/arm64
+            arch: arm64
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
       packages: write
-    env:
-      PUBLISH: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'release' }}
     steps:
       - uses: actions/checkout@v5
-        with:
-          ref: ${{ github.event_name == 'release' && github.event.release.tag_name || '' }}
 
-      - name: Prepare
+      - name: Prepare image values
+        id: prepare
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
-          echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
-          echo "ARCH=${PLATFORM#linux/}" >> "$GITHUB_ENV"
-          if [[ "$GITHUB_EVENT_NAME" == "release" ]]; then
-            echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
-          else
-            echo "VERSION=$GITHUB_SHA" >> "$GITHUB_ENV"
-          fi
-        env:
-          PLATFORM: ${{ matrix.platform }}
+          echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+          echo "version=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-buildx-action@v3
 
-      - name: Build for the smoke test
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push candidate by digest
+        id: candidate
         uses: docker/build-push-action@v6
         with:
           context: .
           platforms: ${{ matrix.platform }}
-          load: true
-          tags: ats:smoke
-          build-args: VERSION=${{ env.VERSION }}
-          cache-from: type=gha,scope=image-${{ env.ARCH }}
-          cache-to: type=gha,scope=image-${{ env.ARCH }},mode=max
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          outputs: type=image,name=${{ steps.prepare.outputs.image }},push-by-digest=true,name-canonical=true,push=true
+          build-args: VERSION=${{ steps.prepare.outputs.version }}
+          cache-from: type=gha,scope=image-${{ matrix.arch }}
+          cache-to: type=gha,scope=image-${{ matrix.arch }},mode=max
 
-      - name: Smoke-test the image
+      - name: Smoke-test the pushed candidate image
+        env:
+          IMAGE: ${{ steps.prepare.outputs.image }}
+          DIGEST: ${{ steps.candidate.outputs.digest }}
         run: |
-          docker run -d --name ats -p 8000:8000 ats:smoke
+          docker pull "${IMAGE}@${DIGEST}"
+          docker run -d --name ats -p 8000:8000 "${IMAGE}@${DIGEST}"
           for i in $(seq 1 60); do
             curl -fsS http://127.0.0.1:8000/health && break
             sleep 2
@@ -167,48 +160,23 @@ jobs:
           docker logs ats 2>&1 | tail -n 15
           docker rm -f ats
 
-      - if: env.PUBLISH == 'true'
-        uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Push by digest
-        if: env.PUBLISH == 'true'
-        id: push
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          platforms: ${{ matrix.platform }}
-          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
-          build-args: VERSION=${{ env.VERSION }}
-          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
-          cache-from: type=gha,scope=image-${{ env.ARCH }}
-
-      - name: Record the digest
-        if: env.PUBLISH == 'true'
+      - name: Record tested digest
         run: |
           mkdir -p /tmp/digests
           touch "/tmp/digests/${DIGEST#sha256:}"
         env:
-          DIGEST: ${{ steps.push.outputs.digest }}
+          DIGEST: ${{ steps.candidate.outputs.digest }}
 
-      - if: env.PUBLISH == 'true'
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: digest-${{ env.ARCH }}
+          name: digest-${{ matrix.arch }}
           path: /tmp/digests/*
           retention-days: 1
 
-  publish:
-    needs: [image]
-    if: >-
-      ${{
-        !cancelled() &&
-        needs.image.result == 'success' &&
-        ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'release')
-      }}
+  # Add candidate, edge, and commit tags to the tested multi-architecture digest.
+  promote-edge:
+    needs: image
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       packages: write
@@ -220,19 +188,18 @@ jobs:
           merge-multiple: true
 
       - name: Set image name
-        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+        id: image
+        run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
 
-      - name: Image tags
+      - name: Prepare tags
         id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ${{ env.IMAGE }}
+          images: ${{ steps.image.outputs.image }}
           tags: |
-            type=raw,value=edge,enable=${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+            type=raw,value=candidate-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+            type=raw,value=edge
             type=sha,prefix=sha-
-            type=semver,pattern={{version}},enable=${{ github.event_name == 'release' }}
-            type=semver,pattern={{major}}.{{minor}},enable=${{ github.event_name == 'release' }}
-            type=raw,value=latest,enable=${{ github.event_name == 'release' }}
 
       - uses: docker/setup-buildx-action@v3
 
@@ -242,16 +209,97 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Create the multi-arch manifest
+      - name: Create candidate and production tags from tested digests
         working-directory: /tmp/digests
         env:
-          IMAGE: ${{ env.IMAGE }}
+          IMAGE: ${{ steps.image.outputs.image }}
           TAGS: ${{ steps.meta.outputs.tags }}
         run: |
           tag_args=()
           while IFS= read -r tag; do
-            [[ -n "$tag" ]] && tag_args+=("-t" "$tag")
+            [[ -n "$tag" ]] && tag_args+=("--tag" "$tag")
           done <<< "$TAGS"
           docker buildx imagetools create "${tag_args[@]}" \
             $(printf "${IMAGE}@sha256:%s " *)
-          docker buildx imagetools inspect "${tag_args[1]}"
+          docker buildx imagetools inspect "${IMAGE}:edge"
+
+  deploy-droplet:
+    needs: promote-edge
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.DROPLET_SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.DROPLET_KNOWN_HOSTS }}
+        run: |
+          test -n "$SSH_PRIVATE_KEY"
+          test -n "$SSH_KNOWN_HOSTS"
+          install -m 700 -d "$HOME/.ssh"
+          printf '%s\n' "$SSH_PRIVATE_KEY" > "$HOME/.ssh/id_ed25519"
+          chmod 600 "$HOME/.ssh/id_ed25519"
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/known_hosts"
+          ssh-keygen -y -f "$HOME/.ssh/id_ed25519" >/dev/null
+
+      - name: Copy Compose file and deploy
+        env:
+          DROPLET_HOST: ${{ vars.DROPLET_HOST }}
+          DROPLET_USER: ${{ vars.DROPLET_USER }}
+          DROPLET_PATH: ${{ vars.DROPLET_PATH }}
+        run: |
+          test -n "$DROPLET_HOST"
+          test -n "$DROPLET_USER"
+          test -n "$DROPLET_PATH"
+          ssh_opts=(-i "$HOME/.ssh/id_ed25519" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes)
+          scp "${ssh_opts[@]}" docker-compose.yml "${DROPLET_USER}@${DROPLET_HOST}:${DROPLET_PATH}/docker-compose.yml"
+          ssh "${ssh_opts[@]}" "${DROPLET_USER}@${DROPLET_HOST}" \
+            "cd '${DROPLET_PATH}' && ATS_VERSION=edge docker compose pull ats && ATS_VERSION=edge docker compose up -d --no-build --remove-orphans"
+
+  # Release PR merges already build and publish a SHA-tagged image on main.
+  # Reuse that digest for release tags; do not build the image again.
+  release-image-tags:
+    needs: package
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.release.tag_name }}
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Tag the existing image digest for this release
+        env:
+          IMAGE: ghcr.io/${{ github.repository }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          VERSION="${RELEASE_TAG#v}"
+          IFS=. read -r MAJOR MINOR _ <<< "$VERSION"
+          SOURCE_TAG="sha-$(git rev-parse --short=7 HEAD)"
+          echo "Waiting for ${IMAGE}:${SOURCE_TAG} from the main-branch image job..."
+          for attempt in $(seq 1 60); do
+            if docker buildx imagetools inspect "${IMAGE}:${SOURCE_TAG}" >/dev/null 2>&1; then
+              break
+            fi
+            sleep 20
+          done
+          docker buildx imagetools inspect "${IMAGE}:${SOURCE_TAG}" >/dev/null
+          docker buildx imagetools create \
+            --tag "${IMAGE}:${VERSION}" \
+            --tag "${IMAGE}:${MAJOR}.${MINOR}" \
+            --tag "${IMAGE}:latest" \
+            "${IMAGE}:${SOURCE_TAG}"
