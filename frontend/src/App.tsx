@@ -18,7 +18,7 @@ import { Rankings } from "./Rankings";
 
 function Brand() {
   return <div className="brand"><img src="/mark.svg" alt="" width={36} height={36} />
-    <div><strong>Talent Screener</strong><span>Hiring workspace</span></div>
+    <div><strong>Talent Screener</strong><span>Evidence-first hiring workspace</span></div>
   </div>;
 }
 
