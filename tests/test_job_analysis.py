@@ -177,6 +177,26 @@ def test_rejects_non_experience_min_years_even_if_provider_returns_it(monkeypatc
     assert job_analysis.draft_requirement_profile(JD).requirements[1].min_years is None
 
 
+def test_ignores_model_option_preferences_for_all_of(monkeypatch, model_output) -> None:
+    draft = model_output["requirements"][2]
+    for option in draft["options"]:
+        option["preferred"] = True
+    chat = Mock(return_value=model_output)
+    monkeypatch.setattr(job_analysis, "chat_json", chat)
+
+    profile = job_analysis.draft_requirement_profile(JD)
+
+    requirement = profile.requirements[2]
+    assert requirement.combine == "all_of" and requirement.priority == Priority.PREFERRED
+    assert requirement.quote == RESPONSIBILITY and not profile.approved
+    assert [(option.text, option.preferred) for option in requirement.options] == [
+        ("Pipeline design", False),
+        ("Pipeline testing", False),
+    ]
+    assert profile.requirements[0].options[0].preferred
+    chat.assert_called_once()
+
+
 @pytest.mark.parametrize(
     ("index", "update", "message"),
     [
@@ -186,7 +206,8 @@ def test_rejects_non_experience_min_years_even_if_provider_returns_it(monkeypatc
         (3, {"rationale": None}, "suggestions need a rationale"),
         (3, {"source_lines": {"start": 10, "end": 10}}, "suggestions need a rationale"),
         (3, {"kind": "experience", "min_years": 2}, "suggestions need a rationale"),
-        (0, {"combine": "all_of"}, "only makes sense in an any_of group"),
+        (0, {"options": [{"text": "Python", "preferred": True}, {"text": "Java", "preferred": True}]},
+         "at most one option can be marked preferred"),
         (0, {"min_years": 0}, "invalid draft at requirements.0.experience.min_years"),
         (0, {"min_evidence": 0}, "invalid draft at requirements.0.experience.min_evidence"),
         (0, {"weight": "8"}, "invalid draft at requirements.0.experience.weight"),
@@ -247,12 +268,88 @@ def test_rejects_invalid_source_line_ranges(monkeypatch, model_output, target, s
         model_output["requirements"][0]["source_lines"] = citation
     else:
         model_output["not_used_for_scoring"] = [citation]
-    monkeypatch.setattr(job_analysis, "chat_json", Mock(return_value=model_output))
+    chat = Mock(side_effect=[model_output, {"requirements": []}])
+    monkeypatch.setattr(job_analysis, "chat_json", chat)
 
     with pytest.raises(job_analysis.JobAnalysisError) as caught:
         job_analysis.draft_requirement_profile(JD)
 
     assert caught.value.diagnostic == f"invalid_{target}_source_lines"
+    assert chat.call_count == 2
+
+
+def test_repairs_only_invalid_citations_in_one_call(monkeypatch, model_output, caplog) -> None:
+    jd = f"{JD}\nThe interview is one hour.".replace("\n", "\r\n")
+    model_output["requirements"][0]["source_lines"] = {"start": "7", "end": 7}
+    del model_output["requirements"][1]["source_lines"]
+    model_output["not_used_for_scoring"] = [
+        {"start": 111, "end": 111}, {"start": 11, "end": 11},
+    ]
+    chat = Mock(side_effect=[model_output, {
+        "requirements": [
+            {"requirement_number": 2, "source_lines": {"start": 8, "end": 8}},
+            {"requirement_number": 1, "source_lines": {"start": 7, "end": 7}},
+        ],
+        "not_used_for_scoring": [{"start": 10, "end": 10}],
+    }])
+    monkeypatch.setattr(job_analysis, "chat_json", chat)
+    monkeypatch.setattr(job_analysis, "default_llm_model", lambda: "test/model")
+
+    with caplog.at_level("INFO", logger=job_analysis.LOGGER.name):
+        profile = job_analysis.draft_requirement_profile(jd, profile_id="draft-id", version=2, reasoning=False)
+
+    assert chat.call_count == 2
+    initial, repair = chat.call_args_list
+    assert initial.kwargs["model"] == repair.kwargs["model"] == "test/model"
+    assert repair.kwargs["reasoning"] is False
+    assert repair.kwargs["schema_name"] == "job_analysis_citation_repair"
+    initial_request = json.loads(initial.args[0][1]["content"])
+    repair_request = json.loads(repair.args[0][1]["content"])
+    assert initial_request["job_description"] == repair_request["job_description"]
+    assert [item["requirement_number"] for item in repair_request["requirements"]] == [1, 2]
+    assert repair_request["already_cited_non_scoring"] == [{"start": 11, "end": 11}]
+    assert repair_request["repair_non_scoring"] is True
+    assert (profile.profile_id, profile.version, profile.approved) == ("draft-id", 2, False)
+    assert [req.quote for req in profile.requirements] == [LANGUAGES, EDUCATION, RESPONSIBILITY, None]
+    assert profile.requirements[0].min_years == 3 and profile.requirements[0].options[0].preferred
+    assert profile.requirements[1].substitutes[0].text == "Equivalent practical experience"
+    assert profile.not_used_for_scoring == ("The interview is one hour.", LOGISTICS)
+    assert model_output["requirements"][0]["source_lines"]["start"] == "7"
+    assert "JD citation repair succeeded" in caplog.text
+    assert LANGUAGES not in caplog.text and LOGISTICS not in caplog.text
+
+
+@pytest.mark.parametrize("repair_output", [
+    {"requirements": [{"requirement_number": 2, "source_lines": {"start": 8, "end": 8}}]},
+    {"requirements": [{"requirement_number": 1, "source_lines": {"start": 5, "end": 5}}]},
+    {"requirements": [{"requirement_number": 1, "source_lines": {"start": 7, "end": 7}, "weight": 1}]},
+    {"requirements": [{"requirement_number": 1, "source_lines": {"start": 7, "end": 7}}],
+     "not_used_for_scoring": [{"start": 8, "end": 8}]},
+    ConnectionError("provider unavailable"),
+])
+def test_invalid_repair_preserves_original_citation_error(monkeypatch, model_output, repair_output) -> None:
+    model_output["requirements"][0]["source_lines"]["end"] = 99
+    chat = Mock(side_effect=[model_output, repair_output])
+    monkeypatch.setattr(job_analysis, "chat_json", chat)
+
+    with pytest.raises(job_analysis.JobAnalysisError, match="r1: cite a valid, non-blank source line range") as caught:
+        job_analysis.draft_requirement_profile(JD)
+
+    assert caught.value.diagnostic == "invalid_requirement_source_lines"
+    assert chat.call_count == 2
+
+
+def test_skips_citation_repair_if_draft_has_another_schema_error(monkeypatch, model_output) -> None:
+    model_output["requirements"][0]["source_lines"]["start"] = "7"
+    model_output["requirements"][1]["weight"] = "2"
+    chat = Mock(return_value=model_output)
+    monkeypatch.setattr(job_analysis, "chat_json", chat)
+
+    with pytest.raises(job_analysis.JobAnalysisError) as caught:
+        job_analysis.draft_requirement_profile(JD)
+
+    assert caught.value.diagnostic == "draft_schema_validation"
+    chat.assert_called_once()
 
 
 def test_rejects_invalid_json_from_the_model(monkeypatch) -> None:
