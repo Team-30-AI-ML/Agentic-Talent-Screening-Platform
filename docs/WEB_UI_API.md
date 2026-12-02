@@ -1,6 +1,6 @@
 # Web UI API Design: From Job Description to Shortlist
 
-> HTTP contract for the [Web UI flows](WEB_UI_FLOWS.md), implemented under `/api/v1/jobs`. See the [SQLite data model](DATA_MODEL.md) for persistence and the [README](../README.md#run-the-job-api-and-worker) for running the API and worker. [SPEC.md](../SPEC.md) governs workflow and scoring; [resume intake](../RESUME_INTAKE_SPEC.md) and [ranking](RANKING_SPEC.md) define the module contracts.
+> HTTP contract for the [Web UI flows](WEB_UI_FLOWS.md), implemented under `/api/v1/jobs`. See the [SQLite data model](DATA_MODEL.md) for persistence and the [README](../README.md#run-the-job-api-and-worker) for running the API and worker. [SPEC.md](../SPEC.md) governs workflow and scoring; [resume intake](RESUME_INTAKE_SPEC.md) and [ranking](RANKING_SPEC.md) define the module contracts.
 
 ## 1. Job workspace
 
