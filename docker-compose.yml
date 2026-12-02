@@ -4,7 +4,7 @@
 # Settings come from .env (git-ignored): OPENROUTER_API_KEY, ATS_WORKFLOW_TOKENS, ATS_LLM_MODEL, ...
 services:
   ats:
-    image: ghcr.io/asinzuar/agentic-talent-screening-platform:${ATS_VERSION:-latest}
+    image: ghcr.io/team-30-ai-ml/agentic-talent-screening-platform:${ATS_VERSION:-latest}
     build: .
     ports:
       - "8000:8000"

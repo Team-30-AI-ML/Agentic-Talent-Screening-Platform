@@ -3,7 +3,7 @@
 # ats-update.timer pulls a newer image every 5 minutes and restarts only what changed.
 services:
   ats:
-    image: ghcr.io/asinzuar/agentic-talent-screening-platform:${ATS_VERSION:-edge}
+    image: ghcr.io/team-30-ai-ml/agentic-talent-screening-platform:${ATS_VERSION:-edge}
     env_file: [.env]
     environment:
       ATS_ENVIRONMENT: production   # refuses to start without ATS_WORKFLOW_TOKENS
