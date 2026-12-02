@@ -1,13 +1,6 @@
-# Versioning and deployment of the whole platform (API + worker + React workspace).
-#
-# - Every push to main: tests, wheel, frontend bundle and Docker image are built; the image is published to
-#   ghcr.io (linux/amd64 + linux/arm64) as :edge and :sha-<short>. release-please keeps a "release X.Y.Z" PR up to date from
-#   Conventional Commit messages (feat:, fix:, feat!:).
-# - Merging that release PR tags vX.Y.Z, creates the GitHub Release (CHANGELOG, wheel, sdist, frontend
-#   bundle) and publishes the image as :X.Y.Z, :X.Y and :latest.
-# - Pull requests that touch the build or deploy files get the same build as a dry run (nothing published).
-# See docs/DEPLOY.md.
-name: Release
+# Test and package the application, then build and publish its container.
+# This workflow never requests pull-request write access.
+name: Build and Package
 
 on:
   push:
@@ -19,17 +12,19 @@ on:
       - docker-compose.yml
       - deploy/**
       - .devcontainer/**
-      - .github/workflows/release.yml
+      - .github/workflows/**
       - release-please-config.json
       - .release-please-manifest.json
       - pyproject.toml
       - uv.lock
       - frontend/package.json
       - frontend/package-lock.json
+  release:
+    types: [published]
   workflow_dispatch:
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: build-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -40,62 +35,14 @@ env:
   NODE_VERSION: "22"
 
 jobs:
-  release-please:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      pull-requests: write
-    outputs:
-      release_created: ${{ steps.rp.outputs.release_created }}
-      tag_name: ${{ steps.rp.outputs.tag_name }}
-      version: ${{ steps.rp.outputs.version }}
-      pr_branch: ${{ steps.rp.outputs.pr && fromJSON(steps.rp.outputs.pr).headBranchName || '' }}
-    steps:
-      - id: rp
-        uses: googleapis/release-please-action@v4
-        with:
-          config-file: release-please-config.json
-          manifest-file: .release-please-manifest.json
-
-  # release-please bumps pyproject.toml; keep uv.lock's copy of the project version in step on the release PR.
-  lock-release-pr:
-    needs: release-please
-    if: needs.release-please.outputs.pr_branch != ''
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          ref: ${{ needs.release-please.outputs.pr_branch }}
-      - uses: astral-sh/setup-uv@v6
-        with:
-          version: ${{ env.UV_VERSION }}
-      - name: Refresh uv.lock
-        run: |
-          uv lock
-          if ! git diff --quiet -- uv.lock; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git commit -m "chore: refresh uv.lock for the release" -- uv.lock
-            git push
-          fi
-
-  # Tests, wheel/sdist and the frontend bundle (once, on x86).
   package:
-    needs: release-please
-    if: ${{ !cancelled() && needs.release-please.result != 'failure' }}
     runs-on: ubuntu-latest
     permissions:
-      contents: write   # upload release assets
-    env:
-      RELEASE: ${{ needs.release-please.outputs.release_created == 'true' }}
-      TAG: ${{ needs.release-please.outputs.tag_name }}
+      contents: read
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ env.RELEASE == 'true' && env.TAG || '' }}
+          ref: ${{ github.event_name == 'release' && github.event.release.tag_name || '' }}
 
       - name: Free runner disk (torch + docling are large)
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
@@ -132,23 +79,33 @@ jobs:
       - name: Bundle the Oracle VM kit
         run: tar -czf dist/oracle-vm-kit.tar.gz docker-compose.yml deploy/oracle
 
-      - name: Attach artifacts to the GitHub Release
-        if: env.RELEASE == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$TAG" dist/* --clobber
-
-      - name: Keep the build artifacts (non-release runs)
-        if: env.RELEASE != 'true'
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: platform-${{ github.sha }}
+          name: platform-${{ github.run_id }}-${{ github.run_attempt }}
           path: dist/
           retention-days: 14
 
-  # The image, built natively per architecture (the Oracle free VM is ARM), smoke-tested, then pushed by digest.
+  # Release assets need contents:write, but never pull-requests:write.
+  release-assets:
+    needs: package
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: platform-${{ github.run_id }}-${{ github.run_attempt }}
+          path: dist/
+      - name: Attach artifacts to the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" dist/* --clobber
+
+  # Build natively on each architecture, smoke-test, then push by digest.
   image:
-    needs: [release-please, package]
+    needs: package
     if: ${{ !cancelled() && needs.package.result == 'success' }}
     strategy:
       fail-fast: true
@@ -163,20 +120,22 @@ jobs:
       contents: read
       packages: write
     env:
-      RELEASE: ${{ needs.release-please.outputs.release_created == 'true' }}
-      TAG: ${{ needs.release-please.outputs.tag_name }}
-      VERSION: ${{ needs.release-please.outputs.version }}
-      PUBLISH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+      PUBLISH: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'release' }}
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ env.RELEASE == 'true' && env.TAG || '' }}
+          ref: ${{ github.event_name == 'release' && github.event.release.tag_name || '' }}
 
       - name: Prepare
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
           echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
           echo "ARCH=${PLATFORM#linux/}" >> "$GITHUB_ENV"
+          if [[ "$GITHUB_EVENT_NAME" == "release" ]]; then
+            echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+          else
+            echo "VERSION=$GITHUB_SHA" >> "$GITHUB_ENV"
+          fi
         env:
           PLATFORM: ${{ matrix.platform }}
 
@@ -189,7 +148,7 @@ jobs:
           platforms: ${{ matrix.platform }}
           load: true
           tags: ats:smoke
-          build-args: VERSION=${{ env.VERSION || github.sha }}
+          build-args: VERSION=${{ env.VERSION }}
           cache-from: type=gha,scope=image-${{ env.ARCH }}
           cache-to: type=gha,scope=image-${{ env.ARCH }},mode=max
 
@@ -223,7 +182,7 @@ jobs:
           context: .
           platforms: ${{ matrix.platform }}
           labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
-          build-args: VERSION=${{ env.VERSION || github.sha }}
+          build-args: VERSION=${{ env.VERSION }}
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
           cache-from: type=gha,scope=image-${{ env.ARCH }}
 
@@ -242,16 +201,17 @@ jobs:
           path: /tmp/digests/*
           retention-days: 1
 
-  # One multi-arch tag set: :edge and :sha-<commit> on every main merge; :X.Y.Z, :X.Y and :latest on a release.
   publish:
-    needs: [release-please, image]
-    if: ${{ !cancelled() && needs.image.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    needs: [image]
+    if: >-
+      ${{
+        !cancelled() &&
+        needs.image.result == 'success' &&
+        ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'release')
+      }}
     runs-on: ubuntu-latest
     permissions:
       packages: write
-    env:
-      RELEASE: ${{ needs.release-please.outputs.release_created == 'true' }}
-      VERSION: ${{ needs.release-please.outputs.version }}
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -259,7 +219,8 @@ jobs:
           pattern: digest-*
           merge-multiple: true
 
-      - run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+      - name: Set image name
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
 
       - name: Image tags
         id: meta
@@ -267,11 +228,11 @@ jobs:
         with:
           images: ${{ env.IMAGE }}
           tags: |
-            type=raw,value=edge
+            type=raw,value=edge,enable=${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
             type=sha,prefix=sha-
-            type=semver,pattern={{version}},value=${{ env.VERSION }},enable=${{ env.RELEASE == 'true' }}
-            type=semver,pattern={{major}}.{{minor}},value=${{ env.VERSION }},enable=${{ env.RELEASE == 'true' }}
-            type=raw,value=latest,enable=${{ env.RELEASE == 'true' }}
+            type=semver,pattern={{version}},enable=${{ github.event_name == 'release' }}
+            type=semver,pattern={{major}}.{{minor}},enable=${{ github.event_name == 'release' }}
+            type=raw,value=latest,enable=${{ github.event_name == 'release' }}
 
       - uses: docker/setup-buildx-action@v3
 
@@ -283,8 +244,14 @@ jobs:
 
       - name: Create the multi-arch manifest
         working-directory: /tmp/digests
+        env:
+          IMAGE: ${{ env.IMAGE }}
+          TAGS: ${{ steps.meta.outputs.tags }}
         run: |
-          docker buildx imagetools create \
-            $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON") \
+          tag_args=()
+          while IFS= read -r tag; do
+            [[ -n "$tag" ]] && tag_args+=("-t" "$tag")
+          done <<< "$TAGS"
+          docker buildx imagetools create "${tag_args[@]}" \
             $(printf "${IMAGE}@sha256:%s " *)
-          docker buildx imagetools inspect "${IMAGE}:edge"
+          docker buildx imagetools inspect "${tag_args[1]}"
