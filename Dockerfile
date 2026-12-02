@@ -12,7 +12,7 @@ RUN npm run build
 
 # --- 2. Python app ------------------------------------------------------------------------------------
 # Trixie has a SQLite runtime that accepts NULL in legacy JSON CHECK constraints.
-FROM python:3.12-slim-trixie AS app
+FROM python:3.12-slim-trixie AS python-base
 COPY --from=ghcr.io/astral-sh/uv:0.9.17 /uv /uvx /bin/
 
 ENV UV_COMPILE_BYTECODE=1 \
