@@ -1,7 +1,8 @@
 # Versioning, releases and deployment
 
-The whole platform ships as one unit: the FastAPI API, the durable worker and the React HR workspace. CI is
-`.github/workflows/release.yml`. All of it runs on GitHub at no cost and needs no repository secrets.
+The whole platform ships as one unit: the FastAPI API, the durable worker and the React HR workspace. CI uses
+`.github/workflows/build.yml` for tests, packages, and container builds. Release versioning runs separately in
+`.github/workflows/release-please.yml`.
 
 ## How a change becomes a release
 
@@ -11,15 +12,15 @@ The whole platform ships as one unit: the FastAPI API, the durable worker and th
 2. **Every merge to `main`:**
    - CI runs the test suite and builds the wheel, the frontend bundle and the Docker image.
    - It publishes the image, for both x86 and ARM, as `ghcr.io/asinzuar/agentic-talent-screening-platform:edge` (and `:sha-<commit>`). Each architecture is built natively and smoke-tested before it is pushed.
-   - [release-please](https://github.com/googleapis/release-please) opens or updates a **"release X.Y.Z"** PR. That PR bumps `pyproject.toml` (and the project version in `uv.lock`) and updates `CHANGELOG.md`.
+   - The separate [release-please](https://github.com/googleapis/release-please) workflow opens or updates a **"release X.Y.Z"** PR. That PR bumps `pyproject.toml` (and the project version in `uv.lock`) and updates `CHANGELOG.md`.
 3. **Merging the release PR** tags `vX.Y.Z`, creates the GitHub Release (changelog, wheel, sdist, frontend
    bundle, Oracle VM kit) and publishes the image as `:X.Y.Z`, `:X.Y` and `:latest`.
 
 The version follows SemVer. Before 1.0, `feat` bumps the minor version, `fix` bumps the patch, and a breaking
 change bumps the minor version. `/health` reports the running version.
 
-PRs that change the build or deploy files (`Dockerfile`, `deploy/`, the workflow, `pyproject.toml`, `uv.lock`
-or the frontend's package files) get the same build as a dry run. The dry run publishes nothing.
+PRs that change the build or deploy files (`Dockerfile`, `deploy/`, the workflows, `pyproject.toml`, `uv.lock`
+or the frontend's package files) get the same package and image smoke tests as a dry run. The dry run publishes nothing.
 
 ## Run a release anywhere (Docker)
 
@@ -50,9 +51,15 @@ Codespaces a month, which is about 60 hours on the default 2-core machine. Stop 
 
 ## One-time repository settings (owner)
 
-- **Settings → Actions → General → Workflow permissions:** allow *"GitHub Actions to create and approve pull
-  requests"*. release-please needs this to open the release PR. The workflow's own `permissions:` already grant
-  write access to contents, pull requests and packages.
+- The build workflow does not request pull-request write permission. The separate release-please workflow uses an
+  installation token from the Org-owned GitHub App. The app must be installed on this repository with **Contents:
+  Read and write**, **Issues: Read and write**, and **Pull requests: Read and write** permissions.
+- Add the Actions variable `RELEASE_PLEASE_APP_ID` and secret `RELEASE_PLEASE_APP_PRIVATE_KEY` at the
+  organization or repository level. If you use organization settings, allow this repository to access them. The
+  workflow scopes each installation token to this repository and requests only the permissions it needs.
+- This setup does not require enabling **Allow GitHub Actions to create and approve pull requests** for
+  `GITHUB_TOKEN`. The release App token creates and updates the release PR. The package and image build jobs do
+  not use that token.
 - After the first publish, check that the package `agentic-talent-screening-platform` is **public** (Packages →
   Package settings), so `docker compose up` works without logging in.
 
