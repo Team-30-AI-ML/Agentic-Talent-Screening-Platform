@@ -35,7 +35,7 @@ def model_output() -> dict:
                 "priority": "M",
                 "weight": 8,
                 "provenance": "jd_qualification",
-                "quote": LANGUAGES,
+                "source_lines": {"start": 7, "end": 7},
                 "flags": ["Open-ended option: confirm which languages count"],
             },
             {
@@ -47,7 +47,7 @@ def model_output() -> dict:
                 "priority": "M",
                 "weight": 2,
                 "provenance": "jd_qualification",
-                "quote": EDUCATION,
+                "source_lines": {"start": 8, "end": 8},
             },
             {
                 "statement": "Data pipeline design and testing",
@@ -58,7 +58,7 @@ def model_output() -> dict:
                 "priority": "P",
                 "weight": 5,
                 "provenance": "jd_responsibility",
-                "quote": RESPONSIBILITY,
+                "source_lines": {"start": 4, "end": 4},
             },
             {
                 "statement": "Data quality monitoring",
@@ -71,7 +71,7 @@ def model_output() -> dict:
                 "rationale": "Useful for maintaining reliable pipelines after launch.",
             },
         ],
-        "not_used_for_scoring": [LOGISTICS],
+        "not_used_for_scoring": [{"start": 10, "end": 10}],
     }
 
 
@@ -84,7 +84,10 @@ def test_drafts_a_reviewable_profile_from_the_full_jd(monkeypatch, model_output)
     request = chat.call_args
     assert request.args[0][0]["role"] == "system"
     assert request.args[0][1]["role"] == "user"
-    assert json.loads(request.args[0][1]["content"]) == {"job_description": JD}
+    assert json.loads(request.args[0][1]["content"]) == {"job_description": (
+        f"1: Data Engineer\n2: \n3: Responsibilities\n4: {RESPONSIBILITY}\n5: \n"
+        f"6: Qualifications\n7: {LANGUAGES}\n8: {EDUCATION}\n9: \n10: {LOGISTICS}"
+    )}
     assert request.kwargs["model"] == "test/model"
     assert request.kwargs["schema"]["additionalProperties"] is False
     assert set(request.kwargs["schema"]["properties"]) == {"role_title", "requirements", "not_used_for_scoring"}
@@ -101,6 +104,7 @@ def test_drafts_a_reviewable_profile_from_the_full_jd(monkeypatch, model_output)
     assert languages.priority == Priority.MANDATORY and languages.weight == 8
     assert languages.quote == LANGUAGES and "Open-ended" in languages.flags[0]
     assert education.substitutes[0].text == "Equivalent practical experience" and education.min_evidence is None
+    assert education.quote == EDUCATION
     assert responsibility.combine == "all_of" and responsibility.quote == RESPONSIBILITY
     assert suggestion.quote is None and suggestion.rationale == model_output["requirements"][3]["rationale"]
     ids = [criterion.option_id for requirement in profile.requirements for criterion in requirement.criteria]
@@ -151,6 +155,7 @@ def test_wire_schema_allows_numeric_min_years_only_for_experience(monkeypatch, m
         assert branch["additionalProperties"] is False
         assert "kind" in branch["required"]
         assert "min_years" not in branch["required"]
+        assert "source_lines" in branch["properties"] and "quote" not in branch["properties"]
     assert experience["properties"]["kind"]["const"] == "experience"
     assert experience["properties"]["min_years"]["anyOf"] == [
         {"type": "number", "exclusiveMinimum": 0}, {"type": "null"},
@@ -175,11 +180,11 @@ def test_rejects_non_experience_min_years_even_if_provider_returns_it(monkeypatc
 @pytest.mark.parametrize(
     ("index", "update", "message"),
     [
-        (0, {"quote": "3 years of Python"}, "verbatim excerpt"),
-        (2, {"quote": None}, "verbatim excerpt"),
+        (0, {"quote": "3 years of Python"}, r"invalid draft at requirements\.0\.experience\.quote"),
+        (2, {"source_lines": None}, "valid, non-blank source line range"),
         (2, {"status": "active"}, "invalid draft at requirements.2.skill.status"),
         (3, {"rationale": None}, "suggestions need a rationale"),
-        (3, {"quote": LOGISTICS}, "suggestions need a rationale"),
+        (3, {"source_lines": {"start": 10, "end": 10}}, "suggestions need a rationale"),
         (3, {"kind": "experience", "min_years": 2}, "suggestions need a rationale"),
         (0, {"combine": "all_of"}, "only makes sense in an any_of group"),
         (0, {"min_years": 0}, "invalid draft at requirements.0.experience.min_years"),
@@ -200,7 +205,7 @@ def test_rejects_invalid_requirement_output(monkeypatch, model_output, index, up
     [
         ({"approved": True}, "invalid draft at approved"),
         ({"requirements": []}, "invalid draft at requirements"),
-        ({"not_used_for_scoring": ["Interviews are remote."]}, "not_used_for_scoring entries must be verbatim"),
+        ({"not_used_for_scoring": ["Interviews are remote."]}, r"invalid draft at not_used_for_scoring\.0"),
     ],
 )
 def test_rejects_invalid_profile_output(monkeypatch, model_output, update, message) -> None:
@@ -218,6 +223,36 @@ def test_rejects_blank_jd_before_calling_the_model(monkeypatch) -> None:
     with pytest.raises(job_analysis.JobAnalysisError, match="must not be blank"):
         job_analysis.draft_requirement_profile(" \n ")
     chat.assert_not_called()
+
+
+def test_copies_multi_line_excerpts_with_original_line_endings(monkeypatch, model_output) -> None:
+    follow_up = "Bring a work sample."
+    jd = f"{JD}\n{follow_up}\n".replace("\n", "\r\n")
+    model_output["requirements"][0]["source_lines"]["end"] = 8
+    model_output["not_used_for_scoring"][0]["end"] = 11
+    monkeypatch.setattr(job_analysis, "chat_json", Mock(return_value=model_output))
+
+    profile = job_analysis.draft_requirement_profile(jd)
+
+    assert profile.requirements[0].quote == f"{LANGUAGES}\r\n{EDUCATION}"
+    assert profile.not_used_for_scoring == (f"{LOGISTICS}\r\n{follow_up}",)
+    assert "source_lines" not in profile.requirements[0].model_dump()
+
+
+@pytest.mark.parametrize("target", ["requirement", "non_scoring"])
+@pytest.mark.parametrize(("start", "end"), [(8, 7), (7, 11), (5, 5), (0, 7), ("7", 7), (True, 7)])
+def test_rejects_invalid_source_line_ranges(monkeypatch, model_output, target, start, end) -> None:
+    citation = {"start": start, "end": end}
+    if target == "requirement":
+        model_output["requirements"][0]["source_lines"] = citation
+    else:
+        model_output["not_used_for_scoring"] = [citation]
+    monkeypatch.setattr(job_analysis, "chat_json", Mock(return_value=model_output))
+
+    with pytest.raises(job_analysis.JobAnalysisError) as caught:
+        job_analysis.draft_requirement_profile(JD)
+
+    assert caught.value.diagnostic == f"invalid_{target}_source_lines"
 
 
 def test_rejects_invalid_json_from_the_model(monkeypatch) -> None:
