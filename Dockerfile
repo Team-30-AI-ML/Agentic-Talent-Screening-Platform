@@ -10,8 +10,8 @@ RUN npm ci
 COPY frontend/ ./
 RUN npm run build
 
-# --- 2. Python app ------------------------------------------------------------------------------------
-FROM python:3.12-slim-bookworm AS app
+# --- 2. Shared Python base -----------------------------------------------------------------------------
+FROM python:3.12-slim-bookworm AS python-base
 COPY --from=ghcr.io/astral-sh/uv:0.9.17 /uv /uvx /bin/
 
 ENV UV_COMPILE_BYTECODE=1 \
@@ -34,11 +34,20 @@ RUN apt-get update \
 
 WORKDIR /app
 
-# Dependencies first (cached until pyproject.toml / uv.lock change), exactly as locked, no dev group.
+# --- 3. Prepare the locked dependencies for CPU deployment --------------------------------------------
+FROM python-base AS cpu-deps
 COPY pyproject.toml uv.lock README.md ./
-RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-install-project
 COPY deploy/cpu-torch.sh deploy/cpu-torch.sh
-RUN --mount=type=cache,target=/root/.cache/uv bash deploy/cpu-torch.sh
+# Use one RUN so BuildKit does not cache a separate layer with the CUDA wheels installed.
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen --no-dev --no-install-project \
+ && bash deploy/cpu-torch.sh
+
+# --- 4. Runtime image --------------------------------------------------------------------------------
+FROM python-base AS app
+# Copy only the finished environment, never the dependency stage's install layers.
+COPY --from=cpu-deps /app/.venv /app/.venv
+COPY pyproject.toml README.md ./
 
 # The application itself (non-editable, so importlib.metadata reports the released version).
 COPY src ./src

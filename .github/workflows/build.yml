@@ -156,9 +156,43 @@ jobs:
           curl -fsS http://127.0.0.1:8000/health
           curl -fsS http://127.0.0.1:8000/ | grep -q "<div"
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/api/v1/jobs)" = 401
-          docker exec ats python -c "import torch, docling; print('torch', torch.__version__)"
+          docker exec -i ats python - <<'PY'
+          import docling
+          import torch
+          import torchvision.ops
+
+          assert torch.version.cuda is None, f"Expected CPU Torch, found CUDA {torch.version.cuda}"
+          torchvision.ops.nms(torch.zeros((1, 4)), torch.zeros(1), 0.5)
+          print("CPU Torch and TorchVision OK:", torch.__version__)
+          PY
           docker logs ats 2>&1 | tail -n 15
           docker rm -f ats
+
+      - name: Compare compressed image sizes
+        env:
+          IMAGE: ${{ steps.prepare.outputs.image }}
+          DIGEST: ${{ steps.candidate.outputs.digest }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          image_bytes() {
+            local manifest platform_digest
+            manifest=$(docker buildx imagetools inspect --raw "$1") || return
+            platform_digest=$(jq -r --arg arch "$ARCH" \
+              '.manifests[]? | select(.platform.os == "linux" and .platform.architecture == $arch) | .digest' \
+              <<< "$manifest") || return
+            if [[ -n "$platform_digest" ]]; then
+              manifest=$(docker buildx imagetools inspect --raw "$IMAGE@$platform_digest") || return
+            fi
+            jq -er '.layers | map(.size) | add' <<< "$manifest"
+          }
+          candidate_bytes=$(image_bytes "$IMAGE@$DIGEST")
+          echo "Candidate linux/$ARCH: $candidate_bytes compressed layer bytes"
+          if edge_bytes=$(image_bytes "$IMAGE:edge" 2>/dev/null); then
+            echo "Previous edge linux/$ARCH: $edge_bytes compressed layer bytes"
+            echo "Candidate minus previous edge: $((candidate_bytes - edge_bytes)) bytes"
+          else
+            echo "No comparable edge image found for linux/$ARCH."
+          fi
 
       - name: Record tested digest
         run: |

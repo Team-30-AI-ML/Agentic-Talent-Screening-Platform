@@ -33,8 +33,10 @@ Open <http://localhost:8000>. If `ATS_WORKFLOW_TOKENS` is not set, a sign-in tok
 it with `docker compose exec ats cat .ats/session-token`. Jobs, logs and model caches live in the `ats-data`
 volume. With `ATS_ENVIRONMENT=production` the container refuses to start without `ATS_WORKFLOW_TOKENS`.
 
-The image uses the CPU build of the torch version in `uv.lock`, so it carries no CUDA libraries. Docling's PDF
-models need about 2 GB of RAM, and 4 GB is comfortable.
+The image uses CPU builds of the Torch and TorchVision versions in `uv.lock`. The Dockerfile copies only the
+cleaned environment from its dependency stage, so the runtime image does not carry the original CUDA layers.
+CI logs the compressed layer size for each architecture and compares it with the previous `edge` image.
+Docling's PDF models need about 2 GB of RAM, and 4 GB is comfortable.
 
 ## Live demo in GitHub Codespaces
 
