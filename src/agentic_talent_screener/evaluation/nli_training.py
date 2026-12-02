@@ -8,7 +8,7 @@ import math
 from pathlib import Path
 import subprocess
 
-from .nli import read_jsonl, sha256, write_json
+from agentic_talent_screener.evaluation_v2.nli import read_jsonl, sha256, write_json
 from agentic_talent_screener.resume_intake.nli import PROMPT_VERSION, messages
 
 
