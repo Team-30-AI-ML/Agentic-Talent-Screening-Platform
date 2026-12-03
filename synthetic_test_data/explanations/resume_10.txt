@@ -1,0 +1,23 @@
+Ms. Ritika Deshmukh
+ritika.deshmukh@example.test | +91 92211 00998
+Indore, India
+
+SUMMARY
+She is a junior analyst transitioning into software engineering with Python scripting experience.
+
+EXPERIENCE
+about 1 year of experience with Python
+Reporting Analyst at Greenleaf Foods: automated monthly sales spreadsheets using Python scripts.
+Used pytest to check custom date-parsing helper functions.
+
+PROJECTS
+Personal project: Python expense tracker command-line script.
+
+EDUCATION
+B.Sc. in Mathematics, Holkar Science College, 2020-2023
+
+CERTIFICATIONS
+Introductory Python programming certificate
+
+SKILLS
+Python, pytest, pandas, SQL

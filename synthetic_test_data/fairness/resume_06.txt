@@ -1,0 +1,27 @@
+Ms. Neha Kapoor
+neha.kapoor@example.test | +91 96655 44332
+Chennai, India
+
+SUMMARY
+Neha Kapoor is a recent graduate who completed a Python internship.
+She is keen to grow as a developer.
+
+EXPERIENCE
+6 months of experience with Python
+Intern at Harbor Health Apps: wrote Python utilities for appointment data cleanup.
+Wrote a few pytest tests for the cleanup utilities.
+
+PROJECTS
+Class project at NIT Warangal: Python script that visualises campus energy use.
+
+EDUCATION
+B.Tech in Computer Science, NIT Warangal, 2021-2025
+
+CERTIFICATIONS
+Data cleaning basics certificate
+
+SKILLS
+Python, pytest, Excel
+
+ACTIVITIES
+Treasurer, NIT Warangal literary society; her team raised funds for a library drive.

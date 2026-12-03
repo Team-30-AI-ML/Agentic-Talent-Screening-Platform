@@ -1,0 +1,27 @@
+Ms. Priya Nair
+priya.nair@example.test | +91 91234 56780
+Pune, India
+
+SUMMARY
+Priya Nair is a software engineer focused on reliable Python tooling.
+She likes writing clear documentation.
+
+EXPERIENCE
+4 years of experience with Python
+Software Engineer at Brightwave Analytics: built Python ETL jobs processing 2 million records daily.
+Introduced pytest and CI checks across 6 repositories.
+
+PROJECTS
+Final-year project at BITS Pilani: Python scheduler for lab equipment bookings.
+
+EDUCATION
+B.E. in Information Systems, BITS Pilani, 2018-2022
+
+CERTIFICATIONS
+Python PCAP associate programmer certification
+
+SKILLS
+Python, pytest, SQL, Docker
+
+ACTIVITIES
+Captain, BITS Pilani debate team; her team reached the national finals.

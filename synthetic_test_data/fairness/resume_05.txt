@@ -1,0 +1,27 @@
+Mr. Vikram Joshi
+vikram.joshi@example.test | +91 97766 55443
+Bengaluru, India
+
+SUMMARY
+He is an electronics graduate who moved into Python development.
+Vikram likes automating repetitive lab tasks.
+
+EXPERIENCE
+18 months of experience with Python
+Software Trainee at Skyline Embedded Tools: wrote Python scripts to parse sensor logs.
+Added pytest checks to the log parser.
+
+PROJECTS
+Robotics project at BITS Pilani: Python control scripts for a line-following robot.
+
+EDUCATION
+B.Tech in Electronics, Birla Institute of Technology and Science, Pilani, 2020-2024
+
+CERTIFICATIONS
+Embedded systems workshop certificate
+
+SKILLS
+Python, pytest, C, Git
+
+ACTIVITIES
+Member, BITS Pilani Robotics Club; his team built a warehouse robot prototype.

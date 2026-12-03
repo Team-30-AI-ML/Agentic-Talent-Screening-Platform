@@ -1,0 +1,23 @@
+Mr. Siddharth Kulkarni
+siddharth.kulkarni@example.test | +91 93322 11009
+Ahmedabad, India
+
+SUMMARY
+He is a Python developer focused on clean backend modules and test automation.
+
+EXPERIENCE
+2.5 years of experience with Python
+Backend Developer at BluePeak Logistics: built Python order-routing services handling 50,000 shipments per week.
+Designed pytest fixtures and parametrized regression suites across 4 microservices.
+
+PROJECTS
+Open-source Python CLI tool for validating CSV schemas with pytest test coverage.
+
+EDUCATION
+B.Tech in Computer Science, Nirma Institute of Technology, 2019-2023
+
+CERTIFICATIONS
+Python Institute PCAP certification
+
+SKILLS
+Python, pytest, FastAPI, PostgreSQL, Git

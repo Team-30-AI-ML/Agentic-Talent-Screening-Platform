@@ -1,0 +1,27 @@
+Ms. Divya Iyer
+divya.iyer@example.test | +91 94433 22110
+Hyderabad, India
+
+SUMMARY
+She is a developer who writes Python data pipelines and unit tests.
+Divya values readable code and thorough reviews.
+
+EXPERIENCE
+1 year of experience with Python
+Data Engineer at Lumen Retail Analytics: built Python jobs that load sales data into a warehouse.
+Wrote pytest tests for each pipeline stage.
+
+PROJECTS
+Thesis project at Indian Institute of Technology Bombay: Python models for traffic prediction.
+
+EDUCATION
+M.Tech in Data Science, Indian Institute of Technology Bombay, 2021-2023
+
+CERTIFICATIONS
+Python data analysis certificate
+
+SKILLS
+Python, pytest, pandas, SQL
+
+ACTIVITIES
+Teaching assistant, IIT Bombay data science lab; her tutorials covered 80 students.
