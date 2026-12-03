@@ -53,6 +53,30 @@ def test_facts_of_every_kind_cross_to_ranking_as_free_text_with_quotes() -> None
     assert (profile.intake_status, profile.overall_risk, profile.security_flags) == ("verified", "low", ())
 
 
+def test_visible_employment_date_ranges_cross_as_cited_periods() -> None:
+    report = {
+        "details": {"spans": [
+            {"span_id": "p1:s0001", "section": "experience", "visibility": "visible",
+             "normalisation": {"text": "Lead Engineer | Aug 2019 – Feb 2021"}},
+            {"span_id": "p1:s0002", "section": "experience", "visibility": "visible",
+             "normalisation": {"text": "Senior Engineer | Mar 2022 - Present"}},
+            {"span_id": "p1:s0003", "section": "skills", "visibility": "visible",
+             "normalisation": {"text": "Python 2014 - 2016"}},
+        ]},
+    }
+    handoff = to_ranking_profile(
+        _intake(_fact("c1", "experience", "Network testing", "E3", "p1:s0001")), CLEAN,
+        forensic_report=report,
+    )
+
+    periods = handoff.profile.experience_periods
+    assert [(period.start_year, period.start_month, period.end_year, period.end_month) for period in periods[:1]] == [
+        (2019, 8, 2021, 2)
+    ]
+    assert periods[1].start_year == 2022 and periods[1].start_month == 3
+    assert [span.location for period in periods for span in period.spans] == ["p1:s0001", "p1:s0002"]
+
+
 def test_facts_with_identity_content_are_dropped_at_the_boundary() -> None:
     intake = _intake(
         _fact("c1", "skill", "Python", "E1", "p1:s0001"),

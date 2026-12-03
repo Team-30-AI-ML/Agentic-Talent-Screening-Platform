@@ -71,7 +71,8 @@ function CriterionCard({ criterion, index, onChange, onRemove, reviews, onReview
         <div className="field-grid">
           <label className="field">Kind<select value={criterion.kind} onChange={(event) => {
             const kind = event.target.value as RequirementKind;
-            change({ kind, min_years: kind === "experience" ? criterion.min_years : null });
+            change({ kind, min_years: kind === "experience" ? criterion.min_years : null,
+              duration_basis: kind === "experience" ? criterion.duration_basis : "linked_assertion" });
           }}>{kinds.map((kind) => <option key={kind} value={kind}>{humanize(kind)}</option>)}</select></label>
           <label className="field">Priority<select value={criterion.priority} onChange={(event) => change({ priority: event.target.value as Requirement["priority"] })}>
             <option value="M">Mandatory</option><option value="P">Preferred</option></select></label>
@@ -89,6 +90,12 @@ function CriterionCard({ criterion, index, onChange, onRemove, reviews, onReview
             <input type="number" min="0" step="any" value={criterion.min_years ?? ""}
               onChange={(event) => change({ min_years: event.target.value ? Number(event.target.value) : null })} />
           </label>}
+          {criterion.kind === "experience" && criterion.min_years != null && <label className="field">Years evidence
+            <select value={criterion.duration_basis ?? "linked_assertion"} onChange={(event) => change({ duration_basis: event.target.value as Requirement["duration_basis"] })}>
+              <option value="linked_assertion">Matching evidence statement</option>
+              <option value="employment_history">Verified employment dates (total experience)</option>
+            </select>
+          </label>}
         </div>
         <OptionList options={criterion.options} group="options" combine={criterion.combine} onChange={(options) => change({ options })} />
         <OptionList options={criterion.substitutes} group="substitutes" combine={criterion.combine} onChange={(substitutes) => change({ substitutes })} />
@@ -102,6 +109,7 @@ function CriterionCard({ criterion, index, onChange, onRemove, reviews, onReview
           <div><dt>Weight</dt><dd>{criterion.weight}</dd></div>
           <div><dt>Evidence minimum</dt><dd>{criterion.min_evidence ? `E${criterion.min_evidence}` : "Any usable evidence"}</dd></div>
           {criterion.min_years != null && <div><dt>Minimum years</dt><dd>{criterion.min_years}</dd></div>}
+          {criterion.min_years != null && <div><dt>Years evidence</dt><dd>{criterion.duration_basis === "employment_history" ? "Verified employment dates" : "Matching evidence statement"}</dd></div>}
         </dl>
         <div><strong>{criterion.combine === "all_of" ? "All of" : "Any of"}</strong>
           <ul className="compact-list">{criterion.options.map((item, i) => <li key={item.option_id ?? i}>{item.text}{item.preferred && " (preferred)"}</li>)}</ul></div>
@@ -147,7 +155,7 @@ function NonScoring({ excerpts, onChange }: { excerpts: string[]; onChange?: (ex
 function newCriterion(): Requirement {
   return {
     statement: "", kind: "skill", options: [{ text: "", preferred: false }], combine: "all_of", substitutes: [],
-    min_years: null, min_evidence: null, priority: "P", weight: 5, provenance: "hr_added", quote: null,
+    min_years: null, duration_basis: "linked_assertion", min_evidence: null, priority: "P", weight: 5, provenance: "hr_added", quote: null,
     rationale: "", onet_source: null, status: "inactive", flags: [],
   };
 }

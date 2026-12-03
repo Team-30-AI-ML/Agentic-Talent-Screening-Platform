@@ -130,6 +130,7 @@ VerifiedCandidateProfile
   blind_candidate_id
   source_document_sha256
   facts: [VerifiedFact]
+  experience_periods: [ExperiencePeriod]
   extraction_quality
   verification_summary
 
@@ -143,6 +144,11 @@ VerifiedFact
   verification_method: deterministic_literal | nli_literal (legacy) | nli_semantic | literal_fallback
   verification_status: verified
 
+ExperiencePeriod
+  start_year / start_month
+  end_year / end_month             # ongoing roles end in the intake month
+  source_spans: [VerifiedSpan]     # visible span(s) that state the date range
+
 VerifiedSpan
   span_id                       # e.g. p1:s0014
   quote                         # exact visible text of the span, PII-screened
@@ -154,7 +160,7 @@ Notes on the shapes:
 
 - **Flat, free-text facts.** Intake does not emit structured roles, projects or education (no job title, month count, education level or field). It emits one fact per supported claim, and the Matching Agent interprets the text (`SPEC.md` §13.2).
 - **No achievement kind.** Achievements are too vague to verify as a separate fact. Outcome detail inside an `experience` or `project` fact is what earns E4.
-- **Dates are raw.** `dates` holds date strings found in the cited text. Intake does not compute durations. Ranking can check explicit self-reported durations from verified statements; inferring duration from dates remains open (`SPEC.md` Q18).
+- **Dates and employment periods.** `dates` remains raw context on a fact. Separately, the ranking adapter deterministically recognises ordinary date ranges only in L0-visible, non-sanitised employment spans and records a minimal cited `ExperiencePeriod`; it does not use an LLM or infer a role title. Ranking may use their non-overlapping union only where the approved requirement explicitly selects the `employment_history` duration basis (`SPEC.md` Q18). Gaps remain gaps; a current role ends in the intake month.
 - **Verification provenance is audit-only.** `verification_method` tells reviewers whether support was literal, Qwen NLI with literal support, Qwen NLI with semantic-only support, or the availability fallback. It is not a ranking or matching input.
 - **Verification events are reviewable.** Each event carries the claim ID, a bounded `claim_summary`, and cited `source_span_ids` so a reviewer can understand the decision without joining records manually. The summary is omitted when it would expose PII or untrusted instruction text; these fields remain in the intake audit record and never reach ranking.
 - **`VerifiedSpan` is not `SourceSpan`.** A `SourceSpan` (§3.2) holds raw text, offsets and bounding boxes and stays in the untrusted/audit lane. A `VerifiedSpan` is what a fact carries across the boundary: the span ID, the exact visible text, and the section. Only `visible` spans can support a fact, so `visibility` is always `visible`.

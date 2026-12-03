@@ -66,11 +66,13 @@ class _DraftRequirementFields(_ModelOutput):
 class _DraftExperienceRequirement(_DraftRequirementFields):
     kind: Literal["experience"]
     min_years: float | None = Field(default=None, gt=0.0, allow_inf_nan=False)
+    duration_basis: Literal["linked_assertion", "employment_history"] = "linked_assertion"
 
 
 class _DraftNonExperienceRequirement(_DraftRequirementFields):
     kind: Literal["skill", "education", "leadership", "achievement"]
     min_years: None = None
+    duration_basis: Literal["linked_assertion"] = "linked_assertion"
 
 
 def _use_plain_any_of(schema: dict[str, Any]) -> None:
@@ -126,7 +128,9 @@ matching the schema. Do not approve a profile, assess applicants, or consult ext
   5 for medium, 2 for low. Flag potential overlaps and criteria that are hard to verify on a resume.
 - Only set min_years for an experience requirement with a duration minimum stated in its
   quoted JD text. For ranges use the lower bound and flag the upper bound for review; do not
-  treat it as a screening limit. Use numeric min_evidence: 1 = listed, 2 = indirect, 3 = use in
+  treat it as a screening limit. Set duration_basis to employment_history only for a general
+  JD-level total-experience requirement (for example, an "Experience: 4–8 years" header).
+  Keep linked_assertion for a technology- or role-specific duration requirement. Use numeric min_evidence: 1 = listed, 2 = indirect, 3 = use in
   a role or project, 4 = concrete outcomes. Default strong/advanced/thorough to 3 and proven/
   demonstrated/track record to 4. Use null when no minimum is warranted (e.g. education).
 - Flag potentially discriminatory criteria for human review. List relevant non-scoring passages,

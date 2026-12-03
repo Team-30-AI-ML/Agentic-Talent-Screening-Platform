@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
+from datetime import date
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict
@@ -20,6 +21,7 @@ from pydantic import BaseModel, ConfigDict
 from agentic_talent_screener.ranking.schemas import (
     ALL_FACT_KINDS,
     EvidenceLevel,
+    ExperiencePeriod,
     Fact,
     RiskLevel,
     SecurityFlag,
@@ -34,6 +36,18 @@ from .l0_forensics import _is_decorative_text, _unicode_payload_only
 
 _PII_PATTERN = re.compile(r"(?:\b[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}\b|https?://|\b\d{3}[-. )]+\d{3}[-. ]\d{4}\b)", re.I)
 _RISK_ORDER: dict[str, int] = {"low": 0, "medium": 1, "high": 2}
+_MONTHS = {
+    "jan": 1, "january": 1, "feb": 2, "february": 2, "mar": 3, "march": 3,
+    "apr": 4, "april": 4, "may": 5, "jun": 6, "june": 6, "jul": 7, "july": 7,
+    "aug": 8, "august": 8, "sep": 9, "sept": 9, "september": 9, "oct": 10,
+    "october": 10, "nov": 11, "november": 11, "dec": 12, "december": 12,
+}
+_DATE = r"(?:(?P<{prefix}_month>Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+)?(?P<{prefix}_year>(?:19|20)\d{{2}})"
+_PERIOD = re.compile(
+    _DATE.format(prefix="start") + r"\s*(?:-|–|—|\bto\b)\s*"
+    + r"(?:(?P<present>present|current|ongoing)|" + _DATE.format(prefix="end") + r")",
+    re.I,
+)
 
 # L0 findings that cite spans: issue code -> (attack family, which spans the finding covers).
 _L0_FINDINGS: dict[str, tuple[str, Callable[[dict[str, Any]], bool]]] = {
@@ -65,6 +79,47 @@ class RankingHandoff(_Strict):
     accepted_fact_ids: tuple[str, ...] = ()
     dropped_fact_ids: tuple[str, ...] = ()
     notes: tuple[str, ...] = ()
+
+
+def _month(name: str | None, *, start: bool) -> int:
+    return _MONTHS.get((name or "").rstrip(".").casefold(), 1 if start else 12)
+
+
+def _experience_periods(
+    forensic_report: dict[str, Any] | None, blocked_locations: set[str]
+) -> tuple[ExperiencePeriod, ...]:
+    """Parse only visible, safe date ranges in L0's employment section.
+
+    The role text never becomes a ranking fact; only normalised dates and the
+    same cited visible span that contained them cross the boundary.
+    """
+    if forensic_report is None:
+        return ()
+    today = date.today()
+    periods: list[ExperiencePeriod] = []
+    seen: set[tuple[int, int, int, int, str]] = set()
+    for raw in forensic_report.get("details", {}).get("spans", []):
+        if raw.get("section") not in {"experience", "work experience", "professional experience", "employment"}:
+            continue
+        location = raw.get("span_id")
+        text = raw.get("normalisation", {}).get("text", raw.get("visible_text", ""))
+        if not location or location in blocked_locations or raw.get("visibility") != "visible" or _PII_PATTERN.search(text):
+            continue
+        for match in _PERIOD.finditer(text):
+            start_year = int(match["start_year"])
+            start_month = _month(match["start_month"], start=True)
+            end_year = today.year if match["present"] else int(match["end_year"])
+            end_month = today.month if match["present"] else _month(match["end_month"], start=False)
+            key = (start_year, start_month, end_year, end_month, location)
+            if key in seen or (end_year, end_month) < (start_year, start_month):
+                continue
+            seen.add(key)
+            periods.append(ExperiencePeriod(
+                start_year=start_year, start_month=start_month,
+                end_year=end_year, end_month=end_month,
+                spans=(Span(location=location, quote=text[:300]),),
+            ))
+    return tuple(periods)
 
 
 def _l0_flags(forensic_report: dict[str, Any]) -> list[SecurityFlag]:
@@ -145,6 +200,9 @@ def to_ranking_profile(
 
     flags = [*(_l0_flags(forensic_report) if forensic_report else ()), *_l1_flags(security)]
     flags = [flag.model_copy(update={"flag_id": f"intake-{i}"}) for i, flag in enumerate(flags, start=1)]
+    blocked_locations = {
+        location for flag in flags if flag.risk in {"medium", "high"} for location in flag.locations
+    }
     overall: RiskLevel = max(
         (security.risk, *(flag.risk for flag in flags)), key=lambda risk: _RISK_ORDER[risk]
     )
@@ -156,6 +214,7 @@ def to_ranking_profile(
         profile=VerifiedProfile(
             candidate_id=profile.blind_candidate_id,
             facts=tuple(facts),
+            experience_periods=_experience_periods(forensic_report, blocked_locations),
             extracted_kinds=ALL_FACT_KINDS,
             intake_status=status,
             overall_risk=overall,
