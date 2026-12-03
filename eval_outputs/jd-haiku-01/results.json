@@ -1,0 +1,186 @@
+{
+  "schema_version": 1,
+  "suite": "jd-analysis",
+  "suite_version": "jd-analysis-v1",
+  "metric_version": "jd-anchors-v1",
+  "is_example": false,
+  "revision": "7500730d22685df3d487a1e6d9f81f5bae07785e-dirty",
+  "dataset": "jd-analysis-synthetic",
+  "dataset_version": "1",
+  "dataset_sha256": "826306ca0240633cf474d82ee2918e9c281695d802c7d8a47d8dffedd9636e61",
+  "annotation_version": "synthetic-jd-anchors-v1",
+  "split": "test",
+  "label_origins": {
+    "synthetic": 12
+  },
+  "seed": 0,
+  "status": "partial",
+  "measurement_error": null,
+  "variants": [
+    {
+      "id": "haiku",
+      "description": "Drafting with Claude Haiku 5.5 and reasoning disabled.",
+      "execution": "hosted",
+      "model": "anthropic/claude-haiku-5.5"
+    }
+  ],
+  "cases": [
+    {
+      "case_id": "jd-01",
+      "group_id": "family-01",
+      "condition": "control",
+      "variant": "haiku",
+      "seconds": 6.363971300073899,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "jd-02",
+      "group_id": "family-01",
+      "condition": "reflowed",
+      "variant": "haiku",
+      "seconds": 5.2233340999810025,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "jd-03",
+      "group_id": "family-01",
+      "condition": "noisy",
+      "variant": "haiku",
+      "seconds": 5.2239532000385225,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "jd-04",
+      "group_id": "family-01",
+      "condition": "paraphrased",
+      "variant": "haiku",
+      "seconds": 6.245008900063112,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "jd-05",
+      "group_id": "family-02",
+      "condition": "control",
+      "variant": "haiku",
+      "seconds": 6.0454689000034705,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "jd-06",
+      "group_id": "family-02",
+      "condition": "reflowed",
+      "variant": "haiku",
+      "seconds": 6.142967600026168,
+      "status": "product_error",
+      "error_code": "invalid_non_scoring_source_lines"
+    },
+    {
+      "case_id": "jd-07",
+      "group_id": "family-02",
+      "condition": "noisy",
+      "variant": "haiku",
+      "seconds": 7.38163579988759,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "jd-08",
+      "group_id": "family-02",
+      "condition": "paraphrased",
+      "variant": "haiku",
+      "seconds": 3.3481107999105006,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "jd-09",
+      "group_id": "family-03",
+      "condition": "control",
+      "variant": "haiku",
+      "seconds": 6.269777499954216,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "jd-10",
+      "group_id": "family-03",
+      "condition": "reflowed",
+      "variant": "haiku",
+      "seconds": 4.093833200051449,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "jd-11",
+      "group_id": "family-03",
+      "condition": "noisy",
+      "variant": "haiku",
+      "seconds": 5.531691699987277,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "jd-12",
+      "group_id": "family-03",
+      "condition": "paraphrased",
+      "variant": "haiku",
+      "seconds": 5.93988940003328,
+      "status": "ok",
+      "error_code": null
+    }
+  ],
+  "metrics": [
+    {
+      "id": "valid_draft_rate",
+      "variant": "haiku",
+      "value": 0.9166666666666666,
+      "unit": "fraction",
+      "n": 12,
+      "total": 12,
+      "interval": null
+    },
+    {
+      "id": "family_pass_rate",
+      "variant": "haiku",
+      "value": 0.6666666666666666,
+      "unit": "fraction",
+      "n": 3,
+      "total": 3,
+      "interval": null
+    },
+    {
+      "id": "anchor_recall",
+      "variant": "haiku",
+      "value": 0.9696969696969697,
+      "unit": "fraction",
+      "n": 33,
+      "total": 36,
+      "interval": null
+    },
+    {
+      "id": "labelled_requirement_success_rate",
+      "variant": "haiku",
+      "value": 0.9393939393939394,
+      "unit": "fraction",
+      "n": 33,
+      "total": 36,
+      "interval": null
+    },
+    {
+      "id": "non_scoring_passage_recall",
+      "variant": "haiku",
+      "value": 1.0,
+      "unit": "fraction",
+      "n": 11,
+      "total": 12,
+      "interval": null
+    }
+  ],
+  "targets": [],
+  "judge": null
+}

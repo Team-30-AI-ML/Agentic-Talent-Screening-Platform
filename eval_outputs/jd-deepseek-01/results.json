@@ -1,0 +1,186 @@
+{
+  "schema_version": 1,
+  "suite": "jd-analysis",
+  "suite_version": "jd-analysis-v1",
+  "metric_version": "jd-anchors-v1",
+  "is_example": false,
+  "revision": "7500730d22685df3d487a1e6d9f81f5bae07785e-dirty",
+  "dataset": "jd-analysis-synthetic",
+  "dataset_version": "1",
+  "dataset_sha256": "826306ca0240633cf474d82ee2918e9c281695d802c7d8a47d8dffedd9636e61",
+  "annotation_version": "synthetic-jd-anchors-v1",
+  "split": "test",
+  "label_origins": {
+    "synthetic": 12
+  },
+  "seed": 0,
+  "status": "complete",
+  "measurement_error": null,
+  "variants": [
+    {
+      "id": "deepseek",
+      "description": "Production drafting with DeepSeek V4.1 Flash and reasoning disabled.",
+      "execution": "hosted",
+      "model": "deepseek/deepseek-v4.1-flash-1017"
+    }
+  ],
+  "cases": [
+    {
+      "case_id": "jd-01",
+      "group_id": "family-01",
+      "condition": "control",
+      "variant": "deepseek",
+      "seconds": 3.3186834000516683,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "jd-02",
+      "group_id": "family-01",
+      "condition": "reflowed",
+      "variant": "deepseek",
+      "seconds": 3.332937699975446,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "jd-03",
+      "group_id": "family-01",
+      "condition": "noisy",
+      "variant": "deepseek",
+      "seconds": 5.494932899950072,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "jd-04",
+      "group_id": "family-01",
+      "condition": "paraphrased",
+      "variant": "deepseek",
+      "seconds": 4.398741099983454,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "jd-05",
+      "group_id": "family-02",
+      "condition": "control",
+      "variant": "deepseek",
+      "seconds": 4.375302899978124,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "jd-06",
+      "group_id": "family-02",
+      "condition": "reflowed",
+      "variant": "deepseek",
+      "seconds": 4.946590899955481,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "jd-07",
+      "group_id": "family-02",
+      "condition": "noisy",
+      "variant": "deepseek",
+      "seconds": 5.289488499984145,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "jd-08",
+      "group_id": "family-02",
+      "condition": "paraphrased",
+      "variant": "deepseek",
+      "seconds": 2.559760900097899,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "jd-09",
+      "group_id": "family-03",
+      "condition": "control",
+      "variant": "deepseek",
+      "seconds": 4.401730599929579,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "jd-10",
+      "group_id": "family-03",
+      "condition": "reflowed",
+      "variant": "deepseek",
+      "seconds": 3.754739600000903,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "jd-11",
+      "group_id": "family-03",
+      "condition": "noisy",
+      "variant": "deepseek",
+      "seconds": 6.940951300086454,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "jd-12",
+      "group_id": "family-03",
+      "condition": "paraphrased",
+      "variant": "deepseek",
+      "seconds": 4.458320099976845,
+      "status": "ok",
+      "error_code": null
+    }
+  ],
+  "metrics": [
+    {
+      "id": "valid_draft_rate",
+      "variant": "deepseek",
+      "value": 1.0,
+      "unit": "fraction",
+      "n": 12,
+      "total": 12,
+      "interval": null
+    },
+    {
+      "id": "family_pass_rate",
+      "variant": "deepseek",
+      "value": 1.0,
+      "unit": "fraction",
+      "n": 3,
+      "total": 3,
+      "interval": null
+    },
+    {
+      "id": "anchor_recall",
+      "variant": "deepseek",
+      "value": 0.9444444444444444,
+      "unit": "fraction",
+      "n": 36,
+      "total": 36,
+      "interval": null
+    },
+    {
+      "id": "labelled_requirement_success_rate",
+      "variant": "deepseek",
+      "value": 0.7777777777777778,
+      "unit": "fraction",
+      "n": 36,
+      "total": 36,
+      "interval": null
+    },
+    {
+      "id": "non_scoring_passage_recall",
+      "variant": "deepseek",
+      "value": 1.0,
+      "unit": "fraction",
+      "n": 12,
+      "total": 12,
+      "interval": null
+    }
+  ],
+  "targets": [],
+  "judge": null
+}
