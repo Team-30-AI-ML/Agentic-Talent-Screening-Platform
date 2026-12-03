@@ -1,0 +1,27 @@
+Ms. Anjali Verma
+anjali.verma@example.test | +91 90011 22334
+Jaipur, India
+
+SUMMARY
+She is a developer who maintains data scripts and small web services in Python.
+Anjali documents every script she ships.
+
+EXPERIENCE
+2 years of experience with Python
+Associate Developer at Pinecrest Retail Systems: maintained Python scripts that sync inventory data.
+Built a small Flask service for store managers.
+
+PROJECTS
+Capstone project at Rajpur Technical Campus: Python tool that grades multiple-choice quizzes.
+
+EDUCATION
+B.Tech in Information Technology, Rajpur Technical Campus, 2019-2023
+
+CERTIFICATIONS
+Python fundamentals course certificate
+
+SKILLS
+Python, Flask, SQL, Git
+
+ACTIVITIES
+Organiser, Rajpur Technical Campus tech fest; her committee hosted 300 participants.

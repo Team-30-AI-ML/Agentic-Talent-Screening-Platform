@@ -1,0 +1,27 @@
+Mr. Karan Malhotra
+karan.malhotra@example.test | +91 95544 33221
+Lucknow, India
+
+SUMMARY
+He is a Java developer who is starting to learn Python.
+Karan wants to move into data tooling.
+
+EXPERIENCE
+4 years of experience with Java
+Java Developer at Crestline Payments: maintained batch jobs and REST endpoints.
+Studied Python through online tutorials.
+
+PROJECTS
+Hackathon project at Sunrise Institute of Engineering: Java inventory app for a local shop.
+
+EDUCATION
+B.E. in Computer Engineering, Sunrise Institute of Engineering, 2016-2020
+
+CERTIFICATIONS
+Java SE associate certification
+
+SKILLS
+Java, SQL, Spring, Git
+
+ACTIVITIES
+Mentor, Sunrise Institute of Engineering coding club; his group ran a weekend Java bootcamp.

@@ -1,0 +1,27 @@
+Mr. Sandeep Rao
+sandeep.rao@example.test | +91 99887 76655
+Nagpur, India
+
+SUMMARY
+He is a developer who builds internal tools in Python.
+Sandeep prefers small, well-tested modules.
+
+EXPERIENCE
+1 year of experience with Python
+Junior Developer at Metro Logistics Software: automated weekly shipment reports with Python scripts.
+Learned pytest basics while fixing flaky tests.
+
+PROJECTS
+Mini project at Greenfield College of Engineering: Python attendance tracker for classrooms.
+
+EDUCATION
+B.Tech in Computer Science, Greenfield College of Engineering, 2020-2024
+
+CERTIFICATIONS
+Introductory pytest course completion
+
+SKILLS
+Python, Git, SQL
+
+ACTIVITIES
+Volunteer, Greenfield College of Engineering coding club; his workshop taught Python to first-year students.
