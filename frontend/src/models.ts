@@ -32,6 +32,7 @@ export interface Job {
 }
 
 export type RequirementKind = "skill" | "experience" | "education" | "leadership" | "achievement";
+export type DurationBasis = "linked_assertion" | "employment_history";
 export type Provenance = "jd_qualification" | "jd_responsibility" | "model_suggestion" | "hr_added";
 export interface Option {
   option_id?: string;
@@ -50,6 +51,7 @@ export interface Requirement {
   combine: "all_of" | "any_of";
   substitutes: Option[];
   min_years: number | null;
+  duration_basis: DurationBasis;
   min_evidence: number | null;
   priority: "M" | "P";
   weight: number;
@@ -218,7 +220,7 @@ export interface CriterionResult extends EvidenceCitation {
   duration?: {
     reported: string;
     scope: string;
-    evidence_fact: string;
+    evidence_fact: string | null;
     spans: EvidenceCitation[];
   } | null;
 }

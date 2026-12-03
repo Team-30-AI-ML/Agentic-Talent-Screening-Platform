@@ -20,6 +20,7 @@ from agentic_talent_screener.ranking.schemas import (
     ALL_FACT_KINDS,
     Criterion,
     EvidenceLevel as E,
+    ExperiencePeriod,
     Fact,
     Requirement,
     RequirementProfile,
@@ -371,6 +372,87 @@ def test_duration_cannot_use_adjacent_matches_or_an_excluded_part_of_a_citation(
     exp = _explanation(result, "A")
     assert exp.deciding.duration is None and exp.evidence_met and not exp.met
     assert result.mandatory_coverage == 0.0 and result.raw_score == 0.75
+
+
+def test_duration_accepts_a_supported_summary_with_prefix_and_multiple_scopes():
+    profile = _profile(_req(
+        "A", "general network testing experience", kind="experience", min_years=4, min_evidence=E.E3,
+    ))
+    summary = (
+        "Network Protocol Test Engineer with 8+ years of experience in Datacom Testing, "
+        "Network Protocol Validation, Automation, and Debugging"
+    )
+    candidate = VerifiedProfile(
+        candidate_id="C-0001",
+        facts=(_claim("exp", summary, E.E3, quote=summary, kind="experience"),),
+    )
+
+    result = score_candidate(candidate, profile, _matches("C-0001", ("A.0", "exp"), profile=profile))
+    explanation = _explanation(result, "A")
+
+    assert explanation.met and explanation.deciding.duration is not None
+    assert explanation.deciding.duration.lower_bound_months == 96
+    assert explanation.gap == "4-year minimum supported as reported"
+
+
+def test_total_experience_requirement_uses_cited_employment_history_without_an_llm_link():
+    profile = _profile(_req(
+        "A", "total professional experience", kind="experience", min_years=4,
+        duration_basis="employment_history",
+    ))
+    candidate = VerifiedProfile(
+        candidate_id="C-0001",
+        experience_periods=(
+            ExperiencePeriod(
+                start_year=2014, start_month=2, end_year=2016, end_month=3,
+                spans=(Span(location="p1:s0001", quote="Feb 2014 - Mar 2016"),),
+            ),
+            ExperiencePeriod(
+                start_year=2016, start_month=8, end_year=2019, end_month=3,
+                spans=(Span(location="p1:s0002", quote="Aug 2016 - Mar 2019"),),
+            ),
+            ExperiencePeriod(
+                start_year=2019, start_month=8, end_year=2021, end_month=2,
+                spans=(Span(location="p1:s0003", quote="Aug 2019 - Feb 2021"),),
+            ),
+        ),
+    )
+
+    result = score_candidate(candidate, profile, _matches("C-0001", profile=profile))
+    explanation = _explanation(result, "A")
+
+    assert explanation.met and explanation.evidence_met
+    assert explanation.deciding.evidence_fact is None
+    assert explanation.deciding.duration is not None
+    assert explanation.deciding.duration.lower_bound_months == 77
+    assert explanation.gap == "4-year minimum supported as reported"
+
+
+def test_employment_history_merges_overlaps_and_excludes_flagged_periods():
+    profile = _profile(_req(
+        "A", "total professional experience", kind="experience", min_years=1.5,
+        duration_basis="employment_history",
+    ))
+    candidate = VerifiedProfile(
+        candidate_id="C-0001",
+        experience_periods=(
+            ExperiencePeriod(
+                start_year=2020, start_month=1, end_year=2020, end_month=12,
+                spans=(Span(location="p1:s0001", quote="Jan 2020 - Dec 2020"),),
+            ),
+            ExperiencePeriod(
+                start_year=2020, start_month=7, end_year=2021, end_month=6,
+                spans=(Span(location="p1:s0002", quote="Jul 2020 - Jun 2021"),),
+            ),
+        ),
+    )
+    matches = _matches("C-0001", profile=profile)
+    assert _explanation(score_candidate(candidate, profile, matches), "A").deciding.duration.lower_bound_months == 18
+
+    flagged = candidate.model_copy(update={"security_flags": (
+        SecurityFlag(flag_id="f", attack_family="A1", layer="L1", risk="high", locations=("p1:s0002",)),
+    )})
+    assert _explanation(score_candidate(flagged, profile, matches), "A").deciding.duration.lower_bound_months == 12
 
 
 def test_min_evidence_decides_met_and_soft_gate():

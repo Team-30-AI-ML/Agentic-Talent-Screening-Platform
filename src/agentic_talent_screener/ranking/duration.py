@@ -1,9 +1,9 @@
-"""Read explicit durations from already-verified resume assertions."""
+"""Read explicit durations and total cited employment periods deterministically."""
 
 import re
 from decimal import Decimal
 
-from .schemas import DurationEvidence, Fact
+from .schemas import DurationEvidence, ExperiencePeriod, Fact
 
 
 _NUMBER_WORDS = {
@@ -25,7 +25,7 @@ _FORMS = (
 )
 _AMBIGUOUS_SCOPE = re.compile(
     r"\b(?:including|such as|familiarity with|exposure to|required|preferred|desired|seeking)\b"
-    r"|[,;:]|\b(?:years?|yrs?|months?|mos?)\b",
+    r"|\b(?:years?|yrs?|months?|mos?)\b",
     re.I,
 )
 
@@ -49,25 +49,35 @@ def explicit_duration(
         return None
 
     statement = " ".join(fact.statement.split()).removesuffix(".")
-    cited = " ".join(" ".join(span.quote.casefold().split()) for span in fact.spans)
-    # An interior substring can lose a qualifier ("about 12 years") or the
-    # first endpoint of a range. Require the assertion at a clause boundary.
-    if not re.fullmatch(
+    cited_original = " ".join(" ".join(span.quote.split()) for span in fact.spans)
+    cited = cited_original.casefold()
+    # Preserve the original strict path first. It protects against a shortened
+    # fact such as ``12 years`` being cited by ``about 12 years``.
+    complete_statement = re.fullmatch(
         rf"(?:[•▪◦]\s*|[-*] )?(?:i have )?{re.escape(statement.casefold())}"
         r"(?:\.(?: .*)?|, (?:with (?:my )?current role|currently)\b.*)?",
         cited,
-    ):
+    ) is not None
+    if not complete_statement and statement.casefold() not in cited:
         return None
     if statement.casefold().startswith("i have "):
         statement = statement[len("i have "):]
 
-    for form in _FORMS:
-        match = form.fullmatch(statement)
-        if match:
-            break
-    else:
+    match = (
+        next((item.fullmatch(statement) for item in _FORMS if item.fullmatch(statement)), None)
+        if complete_statement else None
+    )
+    if match is None:
+        # A fact may be a complete natural-language summary beginning before
+        # the duration ("Engineer with 8+ years …").  Parse its complete cited
+        # source, but only when the exact reported amount also occurs in the
+        # fact; this retains qualifiers and range endpoints.
+        match = next((item.search(cited_original) for item in _FORMS if item.search(cited_original)), None)
+        if match is not None and match["reported"].casefold() not in statement.casefold():
+            return None
+    if match is None:
         return None
-    scope = match["scope"].strip()
+    scope = match["scope"].strip().rstrip(".")
     if not scope or _AMBIGUOUS_SCOPE.search(scope):
         return None
 
@@ -93,4 +103,46 @@ def explicit_duration(
         meets_minimum=lower_months is not None and lower_months >= Decimal(str(min_years)) * 12,
         evidence_fact=fact.fact_id,
         spans=fact.spans,
+    )
+
+
+def employment_history_duration(
+    periods: tuple[ExperiencePeriod, ...], min_years: float, excluded_locations: frozenset[str]
+) -> DurationEvidence | None:
+    """Return the union of usable, visible employment months.
+
+    A period is omitted as a whole when any supporting span is excluded. This
+    is deliberately conservative: a flagged date must not survive through a
+    second representation of the same candidate evidence.
+    """
+    usable = [
+        period for period in periods
+        if all(span.visible and span.quote.strip() and span.location not in excluded_locations
+               for span in period.spans)
+    ]
+    if not usable:
+        return None
+
+    intervals = sorted(
+        ((period.start_year * 12 + period.start_month - 1,
+          period.end_year * 12 + period.end_month - 1) for period in usable),
+    )
+    merged: list[list[int]] = []
+    for start, end in intervals:
+        if not merged or start > merged[-1][1] + 1:
+            merged.append([start, end])
+        else:
+            merged[-1][1] = max(merged[-1][1], end)
+    months = sum(end - start + 1 for start, end in merged)
+    if months <= 0:
+        return None
+    years, remainder = divmod(months, 12)
+    reported = f"{years} years" + (f" {remainder} months" if remainder else "")
+    return DurationEvidence(
+        reported=reported,
+        scope="total professional experience from verified employment history",
+        lower_bound_months=float(months),
+        upper_bound_months=float(months),
+        meets_minimum=months >= Decimal(str(min_years)) * 12,
+        spans=tuple(span for period in usable for span in period.spans),
     )
