@@ -13,7 +13,7 @@ from agentic_talent_screener.workflow.intake import attempt_row, candidate_row, 
 from agentic_talent_screener.workflow.requirements import get_job, scoring_profile
 from agentic_talent_screener.workflow.shortlists import create_proposal
 from agentic_talent_screener.workflow.storage import (
-    SYSTEM_ACTOR, WorkflowError, audit, digest, encode, new_id, require, utc_now,
+    SYSTEM_ACTOR, WorkflowError, audit, digest, encode, new_id, ranking_redacted, require, utc_now,
 )
 
 SCORER_VERSION = "workflow-scorer-v3"
@@ -52,12 +52,18 @@ def current_ranking(db, job):
     return job["current_ranking_id"] if basis and row["fingerprint"] == basis["fingerprint"] else None
 
 
+def rerank_required(db, job, latest) -> bool:
+    return (job["current_ranking_id"] is None and latest is not None
+            and ranking_redacted(db, job["job_id"], latest["ranking_id"]))
+
+
 def plan_inputs(db, job_id):
     job = get_job(db, job_id)
     version = job["active_profile_version"]
     basis = scoring_basis(version)
     latest = latest_ranking(db, job_id)
     incremental = basis is not None and latest is not None and latest["fingerprint"] == basis["fingerprint"]
+    rerank = rerank_required(db, job, latest)
     reusable = {}
     if incremental:
         reusable = {
@@ -99,19 +105,20 @@ def plan_inputs(db, job_id):
         reason = "REQUIREMENTS_NOT_APPROVED"
     elif db.execute("SELECT 1 FROM scoring_runs WHERE job_id = ? AND state IN ('queued','running')", (job_id,)).fetchone():
         reason = "RUN_IN_PROGRESS"
-    elif not to_score + reuse:
+    elif not rerank and not to_score + reuse:
         reason = "NO_READY_CANDIDATES"
-    elif not to_score and reuse == len(reusable):
+    elif not rerank and not to_score and reuse == len(reusable):
         reason = "NO_NEW_WORK"
     mode = ("incremental" if incremental else "full") if basis else None
     title = scoring_profile(db, job_id, version).role_title if version else None
     summary = {
         "role_title": title, "profile_id": job["profile_id"] if version else None, "profile_version": version,
         "matcher_version": basis["matcher_version"] if basis else None, "config_version": basis["config_version"] if basis else None,
-        "mode": mode, "pool_count": len(roster), "ready_count": to_score + reuse, "to_score_count": to_score,
+        "mode": mode, "rerank_required": rerank,
+        "pool_count": len(roster), "ready_count": to_score + reuse, "to_score_count": to_score,
         "reuse_count": reuse, "excluded_counts": dict(excluded), "can_start": reason is None, "reason_code": reason,
     }
-    fingerprint = digest({"job_id": job_id, "basis": basis, "mode": mode, "roster": roster})
+    fingerprint = digest({"job_id": job_id, "basis": basis, "mode": mode, "roster": roster, "rerank_required": rerank})
     return summary, basis, roster, fingerprint
 
 
@@ -325,7 +332,8 @@ def ranking_view(db, job_id, ranking_id) -> dict:
     ).fetchall()
     unranked = Counter(record["unranked_reason"] for record in records if record["rank"] is None)
     return {
-        **dict(row), "ranked_count": len(records) - sum(unranked.values()), "unranked_count": sum(unranked.values()),
+        **dict(row), "redacted": ranking_redacted(db, job_id, ranking_id),
+        "ranked_count": len(records) - sum(unranked.values()), "unranked_count": sum(unranked.values()),
         "unranked_counts": dict(unranked), "security_finding_count": sum(record["flag_count"] for record in records),
         "flagged_candidate_count": sum(record["flag_count"] > 0 for record in records),
     }

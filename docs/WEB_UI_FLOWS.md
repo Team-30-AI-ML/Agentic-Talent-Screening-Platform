@@ -12,7 +12,9 @@ The job owner can delete a job from the jobs list. Deletion permanently removes 
 
 HR can return to **Add resumes** at any time after requirements approval. Upload starts intake, not scoring. The approved requirement profile governs matching and scoring for the job but is never sent to the resume intake lane.
 
-An authorized uploader can select and delete one or more resumes before scoring. Deletion is blocked during intake and after a candidate enters a scoring run, so ranking and shortlist history stays unchanged. The job audit chain records the deletion without resume content.
+An authorized uploader can delete a resume from the candidate list, upload batch, intake review, ranking, or approved shortlist. The candidate list also supports bulk deletion. Deletion is available during intake and after scoring. It removes the candidate's files and results from the application and stops an affected scoring run. The job audit chain records the deletion without resume content.
+
+If deletion affects the current ranking, select **Re-Rank** from **Resumes** or **Rankings & Shortlist**. The new run reuses valid scores when the scoring basis is unchanged. It publishes a new proposal, not a new approval. Historical results show that a candidate was removed. They keep the surviving ranks and approval membership without filling the vacant positions.
 
 ## 2. Draft and approve requirements
 

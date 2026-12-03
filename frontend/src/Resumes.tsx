@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { ArrowRight, ArrowUpRight, FileCheck2, FileStack, FileUp, History, ListChecks, ShieldAlert, Trash2, UsersRound, Zap } from "lucide-react";
 import { jobApi, jobKey, jobUrl, useCollection, useCommand, useJob, useRead } from "./api";
 import type { Batch, BatchDetail, Candidate, IntakeStatus, Job, ScorePlan } from "./models";
 import { IntakeAudit } from "./IntakeAudit";
+import { ConfirmScore, DeleteResumeButton, DeleteResumes } from "./ResumeActions";
 import {
   actionReason, Button, ButtonLink, Chip, dateTime, Dialog, Empty, ErrorNotice, FilePicker,
   humanize, Loading, LoadMore, Notice, plural, RESUME_FILES, StateChip,
@@ -53,8 +54,8 @@ function ResumeUpload({ job, onSubmitted, replacementRequestId }: {
   </form>;
 }
 
-function CandidateReview({ candidateId, onClose, onBatch }: {
-  candidateId: string; onClose: () => void; onBatch: (batch: BatchDetail) => void;
+function CandidateReview({ candidateId, onClose, onBatch, onDelete }: {
+  candidateId: string; onClose: () => void; onBatch: (batch: BatchDetail) => void; onDelete: (id: string) => void;
 }) {
   const job = useJob();
   const path = `${jobApi(job.job_id)}/candidates/${encodeURIComponent(candidateId)}`;
@@ -109,34 +110,16 @@ function CandidateReview({ candidateId, onClose, onBatch }: {
           <h3>Upload a replacement</h3><p className="small muted">This upload starts a fresh attempt for {candidateId}.</p>
           <ResumeUpload job={job} replacementRequestId={row.replacement_request_id} onSubmitted={onBatch} />
         </section>}
+        {row.actions.delete_resume?.allowed && <div className="button-row">
+          <DeleteResumeButton id={candidateId} onClick={() => onDelete(candidateId)} />
+        </div>}
       </div>}
   </Dialog>;
 }
 
-function DeleteResumes({ job, candidateIds, onClose, onDeleted }: {
-  job: Job; candidateIds: string[]; onClose: () => void; onDeleted: () => void;
+function BatchStatus({ batchId, onCandidate, onDelete }: {
+  batchId: string; onCandidate: (id: string) => void; onDelete: (id: string) => void;
 }) {
-  const command = useCommand(job.job_id);
-  return <Dialog title={`Delete ${plural(candidateIds.length, "resume")}?`}
-    description="This action cannot be undone." onClose={onClose} busy={command.pending}>
-    <div className="stack">
-      <p>Delete the selected resume files and their intake records from <strong>{job.role_title}</strong>?
-        Resumes with scoring history cannot be deleted. Job audit events remain.</p>
-      {candidateIds.length <= 5 && <p className="small muted code-text">{candidateIds.join(", ")}</p>}
-      <ErrorNotice error={command.error} />
-      <div className="dialog-actions">
-        <Button variant="secondary" disabled={command.pending} onClick={onClose}>Cancel</Button>
-        <Button variant="danger" busy={command.pending} onClick={async () => {
-          const result = await command.submit<{ deleted_count: number }>("DELETE",
-            `${jobApi(job.job_id)}/candidates`, { candidate_ids: candidateIds });
-          if (result) { onDeleted(); onClose(); }
-        }}><Trash2 size={16} /> Delete {candidateIds.length === 1 ? "resume" : "resumes"}</Button>
-      </div>
-    </div>
-  </Dialog>;
-}
-
-function BatchStatus({ batchId, onCandidate }: { batchId: string; onCandidate: (id: string) => void }) {
   const job = useJob();
   const batch = useRead<BatchDetail>([...jobKey(job.job_id), "batch", batchId],
     `${jobApi(job.job_id)}/resume-batches/${batchId}`,
@@ -149,38 +132,9 @@ function BatchStatus({ batchId, onCandidate }: { batchId: string; onCandidate: (
     <StateChip value={file.status} />
     <p>{file.stage ? stageLabels[file.stage] ?? humanize(file.stage) :
       file.issue_codes.length ? file.issue_codes.map(humanize).join(" · ") : "Intake complete"}</p>
+    {job.actions.delete_resumes?.allowed && <DeleteResumeButton id={file.candidate_id} iconOnly
+      onClick={() => onDelete(file.candidate_id)} />}
   </li>)}</ul>;
-}
-
-function ConfirmScore({ plan, onClose, refresh }: { plan: ScorePlan; onClose: () => void; refresh: () => Promise<void> }) {
-  const job = useJob();
-  const navigate = useNavigate();
-  const command = useCommand(job.job_id);
-  const excluded = Object.entries(plan.excluded_counts).filter(([, count]) => count > 0);
-  return <Dialog title="Confirm scoring run" description={`Use Requirements v${plan.profile_version} for this pool.`}
-    onClose={onClose} busy={command.pending}>
-    <div className="stack">
-      <div className="confirmation-context"><span><strong>{plan.role_title}</strong><small>{plural(plan.pool_count, "uploaded resume")}</small></span>
-        <Chip tone="blue">{plan.mode === "incremental" ? "Incremental run" : "Full run"}</Chip></div>
-      <dl className="review-counts">
-        <div><dt>New scores to compute</dt><dd>{plan.to_score_count}</dd></div>
-        <div><dt>Previous scores to reuse</dt><dd>{plan.reuse_count}</dd></div>
-        {excluded.map(([status, count]) => <div key={status}><dt>Excluded · {humanize(status)}</dt><dd>{count}</dd></div>)}
-      </dl>
-      <p className="small muted">The run captures ready candidates at confirmation time. The previous ranking remains available while it runs.</p>
-      <ErrorNotice error={command.error} />
-      <div className="dialog-actions">
-        <Button variant="secondary" onClick={onClose} disabled={command.pending}>Cancel</Button>
-        {command.error ? <Button onClick={async () => { await refresh(); command.reset(); }}>Refresh confirmation</Button>
-          : <Button busy={command.pending} disabled={!plan.can_start || !plan.plan_token} onClick={async () => {
-            if (await command.submit("POST", `${jobApi(job.job_id)}/scoring-runs`, { plan_token: plan.plan_token })) {
-              navigate(`${jobUrl(job.job_id)}/rankings`);
-            }
-          }}><Zap size={16} /> Start scoring</Button>}
-      </div>
-      {!plan.can_start && <Notice tone="amber">{actionReason(plan.reason_code)}</Notice>}
-    </div>
-  </Dialog>;
 }
 
 export function Resumes() {
@@ -200,7 +154,8 @@ export function Resumes() {
   const uploadOpen = search.get("upload") === "1";
   const candidateId = search.get("candidate");
   const uploadAllowed = job.actions.upload_resumes?.allowed ?? false;
-  const scoreLabel = plan?.mode === "incremental" ? "Score new ready resumes" : "Score ready resumes";
+  const scoreLabel = plan?.rerank_required ? "Re-Rank" :
+    plan?.mode === "incremental" ? "Score new ready resumes" : "Score ready resumes";
   const metrics = [
     { label: "Uploaded", value: plan?.pool_count, icon: FileStack, tone: "blue" },
     { label: "Ready to score", value: plan?.ready_count, icon: FileCheck2, tone: "green" },
@@ -208,6 +163,7 @@ export function Resumes() {
     { label: "Review required", value: plan ? plan.excluded_counts.review_required ?? 0 : undefined, icon: ShieldAlert, tone: "amber" },
   ];
   function selectCandidate(id: string) { setSearch({ candidate: id }); }
+  function deleteCandidate(id: string) { setDeleteTarget([id]); }
   function showBatch(batch: BatchDetail) { setSearch({}); setBatch(batch.batch_id); setFilter("all"); }
   return <div className="page-stack">
     <div className="toolbar tab-heading">
@@ -232,7 +188,8 @@ export function Resumes() {
     <section className="panel">
       <div className="panel-heading toolbar"><div><h2>Candidates</h2><p>Screening uses blind candidate IDs.</p></div>
         <div className="toolbar-controls">
-          {selectedCandidates.size > 0 && <Button variant="danger" onClick={() => setDeleteTarget([...selectedCandidates])}>
+           {selectedCandidates.size > 0 && <Button variant="danger" disabled={selectedCandidates.size > 32}
+             title="Delete up to 32 resumes at a time" onClick={() => setDeleteTarget([...selectedCandidates])}>
             <Trash2 size={16} /> Delete selected ({selectedCandidates.size})
           </Button>}
           <select aria-label="Filter by intake status" value={filter} onChange={(event) => {
@@ -265,11 +222,8 @@ export function Resumes() {
               <Button variant="ghost" onClick={() => selectCandidate(row.candidate_id)}>
                 {row.status === "review_required" ? "Review" : "Details"} <ArrowUpRight size={15} />
               </Button>
-              <Button variant="danger" className="icon-button" aria-label={`Delete ${row.candidate_id}`}
-                title={row.actions.delete_resume?.allowed ? "Delete resume" : actionReason(row.actions.delete_resume?.reason_code)}
-                disabled={!row.actions.delete_resume?.allowed} onClick={() => setDeleteTarget([row.candidate_id])}>
-                <Trash2 size={16} />
-              </Button>
+               {row.actions.delete_resume?.allowed && <DeleteResumeButton id={row.candidate_id} iconOnly
+                 onClick={() => deleteCandidate(row.candidate_id)} />}
             </div></td>
           </tr>)}</tbody></table></div>}
       <LoadMore query={candidates} />
@@ -286,16 +240,21 @@ export function Resumes() {
             <span className="muted">{plural(Object.values(batch.status_counts).reduce((a, b) => a + b, 0), "file")} · v{batch.confirmed_profile_version}</span>
             {!!batch.status_counts.processing && <Chip tone="blue">{batch.status_counts.processing} processing</Chip>}
           </Button>
-          {batchId === batch.batch_id && <BatchStatus batchId={batch.batch_id} onCandidate={selectCandidate} />}
+           {batchId === batch.batch_id && <BatchStatus batchId={batch.batch_id} onCandidate={selectCandidate} onDelete={deleteCandidate} />}
         </div>)}
       </div><LoadMore query={batches} />
     </section>}
     {job.current_ranking_id && <div className="end-actions"><ButtonLink to={`${jobUrl(job.job_id)}/rankings`}>View current ranking <ArrowRight size={16} /></ButtonLink></div>}
     {uploadOpen && uploadAllowed && <Dialog title="Upload resumes" description="Confirm the job and requirements version before adding files."
       onClose={() => setSearch({})}><ResumeUpload job={job} onSubmitted={showBatch} /></Dialog>}
-    {candidateId && <CandidateReview key={candidateId} candidateId={candidateId} onClose={() => setSearch({})} onBatch={showBatch} />}
-    {deleteTarget && <DeleteResumes job={job} candidateIds={deleteTarget} onClose={() => setDeleteTarget(null)}
-      onDeleted={() => setSelectedCandidates(new Set())} />}
+    {candidateId && !deleteTarget && <CandidateReview key={candidateId} candidateId={candidateId}
+      onClose={() => setSearch({})} onBatch={showBatch} onDelete={deleteCandidate} />}
+    {deleteTarget && <DeleteResumes candidateIds={deleteTarget} onClose={() => setDeleteTarget(null)} onDeleted={() => {
+      if (candidateId && deleteTarget.includes(candidateId)) setSearch({});
+      setBatch(null);
+      setSelectedCandidates(new Set());
+      setDeleteTarget(null);
+    }} />}
     {confirmation && <ConfirmScore plan={confirmation} onClose={() => setConfirmation(null)} refresh={async () => {
       const updated = await planQuery.refetch();
       if (updated.data) setConfirmation(updated.data);

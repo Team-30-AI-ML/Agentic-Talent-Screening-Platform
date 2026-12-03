@@ -22,7 +22,7 @@ export class ApiError extends Error {
 export interface Command {
   path: string;
   method: "POST" | "PUT" | "DELETE";
-  body: object | FormData;
+  body: object | FormData | null;
 }
 
 function requestKey() {
@@ -37,12 +37,12 @@ function createApi(token: string, unauthorized?: () => void) {
     }
     const headers = new Headers({ Authorization: `Bearer ${token}`, Accept: "application/json" });
     const form = command?.body instanceof FormData;
-    if (command && !form) headers.set("Content-Type", "application/json");
+    if (command?.body != null && !form) headers.set("Content-Type", "application/json");
     if (command?.method === "POST") headers.set("Idempotency-Key", requestKey());
     const options: RequestInit = {
       method: command?.method ?? "GET",
       headers,
-      body: command ? (form ? command.body as FormData : JSON.stringify(command.body)) : undefined,
+      body: command?.body == null ? undefined : form ? command.body as FormData : JSON.stringify(command.body),
       signal,
       redirect: "error",
       cache: "no-store",

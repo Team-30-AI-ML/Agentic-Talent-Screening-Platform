@@ -22,7 +22,7 @@ export interface Job {
   role_title: string | null;
   draft: { status: DraftStatus; href: string };
   active_profile: { profile_id: string; version: number } | null;
-  ranking_state: "none" | "current" | "rescore_required";
+  ranking_state: "none" | "current" | "rescore_required" | "rerank_required";
   current_ranking_id: string | null;
   latest_ranking_id: string | null;
   latest_scoring_run_id: string | null;
@@ -165,6 +165,7 @@ export interface ScorePlan {
   profile_version: number | null;
   role_title: string | null;
   mode: "full" | "incremental" | null;
+  rerank_required: boolean;
   pool_count: number;
   ready_count: number;
   to_score_count: number;
@@ -203,6 +204,7 @@ export interface Ranking {
   unranked_counts: Record<string, number>;
   security_finding_count: number;
   flagged_candidate_count: number;
+  redacted: boolean;
 }
 export interface EvidenceCitation {
   quote: string | null;
@@ -303,6 +305,7 @@ export interface Shortlist {
   overrides: Override[];
   prior_override_decisions: OverrideDecision[];
   export_formats?: string[];
+  redacted: boolean;
 }
 export interface AuditEvent {
   event_no: number;

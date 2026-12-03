@@ -367,7 +367,7 @@ blockquote {
 .batch-card { border: 1px solid var(--line); border-radius: 9px; }
 .batch-heading { width: 100%; justify-content: flex-start; flex-wrap: wrap; white-space: normal; text-align: left; }
 .batch-rows { padding: 0 10px; list-style: none; margin: 0; }
-.batch-rows li { display: grid; grid-template-columns: 84px 126px minmax(0, 1fr); align-items: center; gap: 10px; border-top: 1px solid var(--line); padding: 9px 1px; }
+.batch-rows li { display: grid; grid-template-columns: 84px 126px minmax(0, 1fr) auto; align-items: center; gap: 10px; border-top: 1px solid var(--line); padding: 9px 1px; }
 .batch-rows li small { display: block; }
 .batch-rows p { font-size: .84rem; color: var(--muted); }
 .confirmation-context {
@@ -513,7 +513,7 @@ blockquote {
   .metric .section-icon { width: 31px; height: 31px; }
   .action-hint { margin-top: -5px; text-align: left; }
   .dialog-header, .dialog-body { padding: 12px; }
-  .batch-rows li { grid-template-columns: 66px 118px minmax(0, 1fr); gap: 4px; }
+  .batch-rows li { grid-template-columns: 66px 118px minmax(0, 1fr) auto; gap: 4px; }
   .batch-rows p { font-size: .74rem; }
   .flag-row { flex-wrap: wrap; }
   .connect-layout { grid-template-columns: 1fr; }
