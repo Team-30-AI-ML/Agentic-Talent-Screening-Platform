@@ -150,6 +150,7 @@ function DeleteJob({ job, onClose }: { job: Job; onClose: () => void }) {
 function jobState(job: Job) {
   if (job.ranking_state === "current") return "Ranked";
   if (job.ranking_state === "rescore_required") return "Rescore required";
+  if (job.ranking_state === "rerank_required") return "Re-rank required";
   if (job.active_profile) return "Requirements approved";
   if (job.draft.status === "failed") return "Draft failed";
   return job.draft.status === "ready" ? "Awaiting approval" : "Drafting";
@@ -206,7 +207,8 @@ function Jobs() {
             <td><Link className="row-link" to={`${jobUrl(job.job_id)}/requirements`}>
               <span className="row-icon"><BriefcaseBusiness size={18} /></span>{job.role_title ?? "Untitled job"}
             </Link></td>
-            <td><Chip tone={job.draft.status === "failed" ? "red" : job.ranking_state === "rescore_required" || !job.active_profile ? "amber" : "green"}>
+            <td><Chip tone={job.draft.status === "failed" ? "red" :
+              job.ranking_state.endsWith("_required") || !job.active_profile ? "amber" : "green"}>
               <span className="status-dot" />{jobState(job)}
             </Chip></td>
             <td>{job.active_profile ? `Requirements v${job.active_profile.version}` : "—"}</td>

@@ -1,7 +1,9 @@
 import json
 
 from agentic_talent_screener.workflow.requirements import get_job
-from agentic_talent_screener.workflow.storage import WorkflowError, audit, encode, expect_revision, new_id, require, utc_now
+from agentic_talent_screener.workflow.storage import (
+    WorkflowError, audit, encode, expect_revision, new_id, ranking_redacted, require, utc_now,
+)
 
 
 def current_proposal(db, job_id, ranking_id):
@@ -65,8 +67,10 @@ def shortlist_cutoff(db, job_id, ranking_id, ranked, size) -> tuple[list | None,
         JOIN scoring_bases b USING (job_id, basis_id) WHERE (k.job_id, k.ranking_id) = (?, ?)""", (job_id, ranking_id),
     ).fetchone()
     near = json.loads(config["settings_json"])["config"]["near_cutoff_count"]
-    ids = list(ranked)
-    return ids[:size], ids[size:size + near]
+    # Historical rankings can have gaps after a resume is deleted. Do not promote
+    # anyone into a historical cutoff or imply that a reviewer approved them.
+    return ([cid for cid, rank in ranked.items() if rank <= size],
+            [cid for cid, rank in ranked.items() if size < rank <= size + near])
 
 
 def member_ids(db, job_id, shortlist_id) -> list[str]:
@@ -129,7 +133,8 @@ def proposal_view(db, job_id, proposal_id, current_ranking_id=None) -> dict:
             (job_id, proposal["comparison_proposal_id"], proposal["comparison_revision_no"]),
         ).fetchone()
         if old_revision["size"] is not None:
-            old_members = list(ranked_ids(db, job_id, old_ranking_id))[:old_revision["size"]]
+            old_members = [cid for cid, rank in ranked_ids(db, job_id, old_ranking_id).items()
+                           if rank <= old_revision["size"]]
     comparison = {"ranking_id": old_ranking_id, "shortlist_id": baseline} if old_ranking_id else None
     if old_members is not None and effective is not None:
         old_ranks = ranked_ids(db, job_id, old_ranking_id)
@@ -257,4 +262,43 @@ def approved_shortlist(db, job_id, shortlist_id) -> dict:
         "approved_member_ids": member_ids(db, job_id, shortlist_id),
         "overrides": overrides,
         "prior_override_decisions": json.loads(revision["prior_override_decisions_json"]),
+        "redacted": ranking_redacted(db, job_id, approval["ranking_id"]),
     }
+
+
+def erase_candidate_overrides(db, job_id, candidate_ids: list[str]) -> None:
+    """Remove candidate-scoped text from revision and approval JSON."""
+    placeholders = ",".join("?" for _ in candidate_ids)
+    removed = set(candidate_ids)
+    override_ids = set()
+    for table, column, keys in (
+        ("shortlist_proposal_revisions", "overrides_json", ("proposal_id", "revision_no")),
+        ("shortlist_approvals", "effective_overrides_json", ("shortlist_id",)),
+    ):
+        rows = db.execute(
+            f"""SELECT {', '.join(keys)}, {column} FROM {table} WHERE job_id = ? AND EXISTS (
+                SELECT 1 FROM json_each({column}) WHERE json_extract(value, '$.candidate_id') IN ({placeholders})
+            )""", (job_id, *candidate_ids),
+        ).fetchall()
+        predicate = " AND ".join(f"{key} = ?" for key in keys)
+        for row in rows:
+            kept = []
+            for item in json.loads(row[column]):
+                if item["candidate_id"] in removed:
+                    override_ids.add(item["override_id"])
+                else:
+                    kept.append(item)
+            db.execute(f"UPDATE {table} SET {column} = ? WHERE job_id = ? AND {predicate}",
+                       (encode(kept), job_id, *(row[key] for key in keys)))
+    if override_ids:
+        # Pass one JSON parameter even when a candidate has many historical overrides.
+        db.execute(
+            """UPDATE shortlist_proposal_revisions AS r
+            SET prior_override_decisions_json = (
+                SELECT json_group_array(json(d.value)) FROM json_each(r.prior_override_decisions_json) d
+                WHERE json_extract(d.value, '$.override_id') NOT IN (SELECT value FROM json_each(?))
+            ) WHERE r.job_id = ? AND EXISTS (
+                SELECT 1 FROM json_each(r.prior_override_decisions_json) d
+                WHERE json_extract(d.value, '$.override_id') IN (SELECT value FROM json_each(?))
+            )""", (encode(sorted(override_ids)), job_id, encode(sorted(override_ids))),
+        )

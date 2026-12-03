@@ -13,6 +13,7 @@ from agentic_talent_screener.resume_intake.pii_redaction import redact_source_sp
 from agentic_talent_screener.resume_intake.pipeline import normalize_resume
 from agentic_talent_screener.resume_intake.ranking_adapter import to_ranking_profile
 from agentic_talent_screener.workflow.requirements import get_job
+from agentic_talent_screener.workflow.shortlists import erase_candidate_overrides
 from agentic_talent_screener.workflow.storage import (
     SYSTEM_ACTOR, WorkflowError, audit, encode, expect_revision, new_id, require, utc_now,
 )
@@ -96,10 +97,6 @@ def candidate_view(
     candidate = candidate_row(db, job_id, candidate_id)
     attempt = attempt_row(db, job_id, candidate_id, candidate["current_attempt_id"])
     status, usable, disposition = eligibility(db, attempt)
-    has_scoring_history = db.execute(
-        "SELECT 1 FROM scoring_run_candidates WHERE (job_id, candidate_id) = (?, ?) LIMIT 1",
-        (job_id, candidate_id),
-    ).fetchone() is not None
     open_request = db.execute(
         "SELECT request_id FROM replacement_requests WHERE job_id = ? AND candidate_id = ? AND state = 'open'",
         (job_id, candidate_id),
@@ -115,11 +112,7 @@ def candidate_view(
             "retry": action(can_upload and held and not usable and attempt["retryable"], "INTAKE_NOT_RETRYABLE"),
             "request_replacement": action(can_upload and not open_request
                                           and (status == "quarantined" or (held and not usable))),
-            "delete_resume": action(
-                can_delete and attempt["state"] != "running" and not has_scoring_history,
-                "RESUME_PROCESSING" if attempt["state"] == "running"
-                else "SCORING_HISTORY_EXISTS" if has_scoring_history else "PERMISSION_REQUIRED",
-            ),
+            "delete_resume": action(can_delete, "PERMISSION_REQUIRED"),
         },
     }
 
@@ -135,30 +128,56 @@ def queue_attempt(db, job_id, candidate_id, attempt_id, document_id, actor, kind
 def delete_candidates(db, job_id, actor, candidate_ids: list[str]) -> dict:
     placeholders = ",".join("?" for _ in candidate_ids)
     for candidate_id in candidate_ids:
-        require(db.execute(
-            "SELECT candidate_id FROM candidates WHERE (job_id, candidate_id) = (?, ?)",
-            (job_id, candidate_id),
-        ).fetchone())
+        candidate_row(db, job_id, candidate_id)
 
-    if db.execute(
-        f"SELECT 1 FROM scoring_run_candidates WHERE job_id = ? AND candidate_id IN ({placeholders}) LIMIT 1",
-        (job_id, *candidate_ids),
-    ).fetchone():
-        raise WorkflowError(
-            409, "SCORING_HISTORY_EXISTS",
-            "A resume cannot be deleted after it enters a scoring run. Delete the job to remove its full history.",
+    scope = (job_id, *candidate_ids)
+    ranking_ids = [row[0] for row in db.execute(
+        f"SELECT DISTINCT ranking_id FROM ranking_rows WHERE job_id = ? AND candidate_id IN ({placeholders})",
+        scope,
+    )]
+    run_ids = [row[0] for row in db.execute(
+        f"SELECT DISTINCT run_id FROM scoring_run_candidates WHERE job_id = ? AND candidate_id IN ({placeholders})",
+        scope,
+    )]
+    shortlist_ids = [row[0] for row in db.execute(
+        """SELECT shortlist_id FROM shortlist_approvals WHERE job_id = ?
+        AND ranking_id IN (SELECT value FROM json_each(?))""", (job_id, encode(ranking_ids)),
+    )]
+    invalidate_ranking = get_job(db, job_id)["current_ranking_id"] in ranking_ids
+    if invalidate_ranking:
+        db.execute("UPDATE jobs SET current_ranking_id = NULL WHERE job_id = ?", (job_id,))
+        db.execute("UPDATE shortlist_proposals SET state = 'superseded' WHERE job_id = ? AND state = 'draft'", (job_id,))
+
+    # Deleting intake rows or clearing a run's lease fences in-flight workers.
+    cancelled_runs = [row[0] for row in db.execute(
+        """UPDATE scoring_runs SET state = 'failed', error_json = ?, finished_at = ?,
+        lease_token = NULL, lease_until = NULL WHERE job_id = ? AND state IN ('queued','running')
+        AND run_id IN (SELECT value FROM json_each(?)) RETURNING run_id""",
+        (encode(WorkflowError(409, "POOL_CHANGED",
+                              "The candidate pool changed. Start a new run.", retryable=True).body),
+         utc_now(), job_id, encode(run_ids)),
+    )]
+    if cancelled_runs:
+        db.execute(
+            """UPDATE scoring_run_candidates SET state = 'skipped', error_code = 'pool_changed'
+            WHERE job_id = ? AND state = 'pending' AND run_id IN (SELECT value FROM json_each(?))""",
+            (job_id, encode(cancelled_runs)),
         )
-    if db.execute(
-        f"""SELECT 1 FROM intake_attempts WHERE job_id = ? AND candidate_id IN ({placeholders})
-        AND state = 'running' LIMIT 1""",
-        (job_id, *candidate_ids),
-    ).fetchone():
-        raise WorkflowError(409, "RESUME_PROCESSING", "Wait for resume processing to finish before deleting it.")
 
+    erase_candidate_overrides(db, job_id, candidate_ids)
+    # Cached POST responses can contain deleted data. Keep the key bound to the
+    # original request so a retry cannot silently upload the resume again.
+    replay_error = WorkflowError(409, "RESPONSE_REDACTED", "This response referred to a deleted resume.")
+    db.execute(
+        f"""UPDATE idempotency_keys SET response_status = ?, location = NULL, response_json = ?
+        WHERE job_id = ? AND EXISTS (
+            SELECT 1 FROM json_tree(response_json) WHERE atom IN ({placeholders})
+        )""", (replay_error.status, encode(replay_error.body), *scope),
+    )
     batch_ids = {
         row["batch_id"] for row in db.execute(
             f"SELECT DISTINCT batch_id FROM resume_documents WHERE job_id = ? AND candidate_id IN ({placeholders})",
-            (job_id, *candidate_ids),
+            scope,
         )
     }
     db.execute("PRAGMA defer_foreign_keys = ON")
@@ -171,7 +190,7 @@ def delete_candidates(db, job_id, actor, candidate_ids: list[str]) -> dict:
         if {"job_id", "candidate_id"} <= columns:
             db.execute(
                 f'DELETE FROM "{table}" WHERE job_id = ? AND candidate_id IN ({placeholders})',
-                (job_id, *candidate_ids),
+                scope,
             )
 
     for batch_id in batch_ids:
@@ -180,8 +199,13 @@ def delete_candidates(db, job_id, actor, candidate_ids: list[str]) -> dict:
             AND NOT EXISTS (SELECT 1 FROM resume_documents WHERE (job_id, batch_id) = (?, ?))""",
             (job_id, batch_id, job_id, batch_id),
         )
-    audit(db, job_id, actor, "resumes_deleted", {"candidate_ids": candidate_ids}, {"count": len(candidate_ids)})
-    return {"job_id": job_id, "deleted_candidate_ids": candidate_ids, "deleted_count": len(candidate_ids)}
+    audit(db, job_id, actor, "resumes_deleted",
+          {"candidate_ids": candidate_ids, "ranking_ids": sorted(ranking_ids),
+           "run_ids": sorted(run_ids), "shortlist_ids": sorted(shortlist_ids)},
+          {"count": len(candidate_ids), "ranking_invalidated": invalidate_ranking,
+           "cancelled_run_ids": sorted(cancelled_runs)})
+    return {"job_id": job_id, "deleted_candidate_ids": candidate_ids, "deleted_count": len(candidate_ids),
+            "ranking_invalidated": invalidate_ranking, "cancelled_run_ids": sorted(cancelled_runs)}
 
 
 def upload_batch(db, job_id, actor, version, files, replacement_id=None) -> dict:
@@ -203,7 +227,14 @@ def upload_batch(db, job_id, actor, version, files, replacement_id=None) -> dict
             raise WorkflowError(409, "STALE_REPLACEMENT_REQUEST", "The replacement request is no longer open.")
     batch_id, created = new_id(), utc_now()
     db.execute("INSERT INTO resume_batches VALUES (?, ?, ?, ?, ?)", (job_id, batch_id, version, actor, created))
-    last = db.execute("SELECT max(candidate_id) FROM candidates WHERE job_id = ?", (job_id,)).fetchone()[0]
+    last = db.execute(
+        """SELECT max(candidate_id) FROM (
+            SELECT candidate_id FROM candidates WHERE job_id = ?
+            UNION ALL
+            SELECT d.value FROM audit_events e, json_each(e.references_json, '$.candidate_ids') d
+            WHERE e.job_id = ? AND e.event_type = 'resumes_deleted'
+        )""", (job_id, job_id),
+    ).fetchone()[0]
     next_number = int(last[2:]) + 1 if last else 1
     for position, (data, media) in enumerate(files, start=1):
         attempt_id, document_id = new_id(), new_id()
