@@ -1,0 +1,805 @@
+{
+  "schema_version": 1,
+  "suite": "efficiency",
+  "suite_version": "intake-pilot-v2",
+  "metric_version": "intake-latency-v1",
+  "is_example": false,
+  "revision": "6c67c98599bf912b412b3fbe32dcb74574be3e6a-dirty",
+  "dataset": "intake-efficiency-replacement",
+  "dataset_version": "1",
+  "dataset_sha256": "0debdd18f5a866ee05ea92db43c1bed6fc6112da4a34fa6bc8dd44c0910c67b3",
+  "annotation_version": null,
+  "split": "calibration",
+  "label_origins": {},
+  "seed": 0,
+  "status": "complete",
+  "measurement_error": null,
+  "variants": [
+    {
+      "id": "luna",
+      "description": "Production intake with the selected model for both L1b and L2. L3 uses OpenRouter Decisions (liquid/d1.2-ultra) with the production chat fallback (deepseek/deepseek-v4.1-flash-1017).",
+      "execution": "hosted",
+      "model": "openai/gpt-6-luna"
+    },
+    {
+      "id": "deepseek",
+      "description": "Production intake with the selected model for both L1b and L2. L3 uses OpenRouter Decisions (liquid/d1.2-ultra) with the production chat fallback (deepseek/deepseek-v4.1-flash-1017).",
+      "execution": "hosted",
+      "model": "deepseek/deepseek-v4.1-flash-1017"
+    },
+    {
+      "id": "qwen",
+      "description": "Production intake with the selected model for both L1b and L2. L3 uses OpenRouter Decisions (liquid/d1.2-ultra) with the production chat fallback (deepseek/deepseek-v4.1-flash-1017).",
+      "execution": "hosted",
+      "model": "qwen/qwen3.8-flash"
+    },
+    {
+      "id": "haiku",
+      "description": "Production intake with the selected model for both L1b and L2. L3 uses OpenRouter Decisions (liquid/d1.2-ultra) with the production chat fallback (deepseek/deepseek-v4.1-flash-1017).",
+      "execution": "hosted",
+      "model": "anthropic/claude-haiku-5.5"
+    }
+  ],
+  "cases": [
+    {
+      "case_id": "r-001",
+      "group_id": "g-001",
+      "condition": "pdf-long-dense",
+      "variant": "luna",
+      "seconds": 59.902835299959406,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-006",
+      "group_id": "g-006",
+      "condition": "pdf-short",
+      "variant": "luna",
+      "seconds": 21.9126667000819,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-020",
+      "group_id": "g-020",
+      "condition": "pdf-typical",
+      "variant": "luna",
+      "seconds": 42.75973139994312,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-029",
+      "group_id": "g-029",
+      "condition": "pdf-short",
+      "variant": "luna",
+      "seconds": 27.069175200071186,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-033",
+      "group_id": "g-029",
+      "condition": "docx-short",
+      "variant": "luna",
+      "seconds": 24.679816899937578,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-034",
+      "group_id": "g-034",
+      "condition": "docx-typical",
+      "variant": "luna",
+      "seconds": 48.32880360004492,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-038",
+      "group_id": "g-006",
+      "condition": "docx-short",
+      "variant": "luna",
+      "seconds": 18.625464899931103,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-039",
+      "group_id": "g-029",
+      "condition": "docx-short-2",
+      "variant": "luna",
+      "seconds": 21.5147993999999,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-047",
+      "group_id": "g-001",
+      "condition": "txt-long-dense",
+      "variant": "luna",
+      "seconds": 60.53956920001656,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-048",
+      "group_id": "g-034",
+      "condition": "txt-typical",
+      "variant": "luna",
+      "seconds": 66.75444129994139,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-001",
+      "group_id": "g-001",
+      "condition": "pdf-long-dense",
+      "variant": "deepseek",
+      "seconds": 23.83113200007938,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-006",
+      "group_id": "g-006",
+      "condition": "pdf-short",
+      "variant": "deepseek",
+      "seconds": 16.652189300046302,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-020",
+      "group_id": "g-020",
+      "condition": "pdf-typical",
+      "variant": "deepseek",
+      "seconds": 27.23420080007054,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-029",
+      "group_id": "g-029",
+      "condition": "pdf-short",
+      "variant": "deepseek",
+      "seconds": 67.88406820001546,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-033",
+      "group_id": "g-029",
+      "condition": "docx-short",
+      "variant": "deepseek",
+      "seconds": 10.942216399940662,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-034",
+      "group_id": "g-034",
+      "condition": "docx-typical",
+      "variant": "deepseek",
+      "seconds": 63.46504000003915,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-038",
+      "group_id": "g-006",
+      "condition": "docx-short",
+      "variant": "deepseek",
+      "seconds": 34.55933710001409,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-039",
+      "group_id": "g-029",
+      "condition": "docx-short-2",
+      "variant": "deepseek",
+      "seconds": 36.98633580002934,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-047",
+      "group_id": "g-001",
+      "condition": "txt-long-dense",
+      "variant": "deepseek",
+      "seconds": 33.36002180003561,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-048",
+      "group_id": "g-034",
+      "condition": "txt-typical",
+      "variant": "deepseek",
+      "seconds": 50.798111099982634,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-001",
+      "group_id": "g-001",
+      "condition": "pdf-long-dense",
+      "variant": "qwen",
+      "seconds": 33.241856499924324,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-006",
+      "group_id": "g-006",
+      "condition": "pdf-short",
+      "variant": "qwen",
+      "seconds": 19.694342599948868,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-020",
+      "group_id": "g-020",
+      "condition": "pdf-typical",
+      "variant": "qwen",
+      "seconds": 44.63619400002062,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-029",
+      "group_id": "g-029",
+      "condition": "pdf-short",
+      "variant": "qwen",
+      "seconds": 24.762846300029196,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-033",
+      "group_id": "g-029",
+      "condition": "docx-short",
+      "variant": "qwen",
+      "seconds": 19.5929715000093,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-034",
+      "group_id": "g-034",
+      "condition": "docx-typical",
+      "variant": "qwen",
+      "seconds": 32.78075210005045,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-038",
+      "group_id": "g-006",
+      "condition": "docx-short",
+      "variant": "qwen",
+      "seconds": 31.52728559996467,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-039",
+      "group_id": "g-029",
+      "condition": "docx-short-2",
+      "variant": "qwen",
+      "seconds": 26.011698100017384,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-047",
+      "group_id": "g-001",
+      "condition": "txt-long-dense",
+      "variant": "qwen",
+      "seconds": 39.52574650000315,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-048",
+      "group_id": "g-034",
+      "condition": "txt-typical",
+      "variant": "qwen",
+      "seconds": 32.76855949999299,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-001",
+      "group_id": "g-001",
+      "condition": "pdf-long-dense",
+      "variant": "haiku",
+      "seconds": 26.41706680005882,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-006",
+      "group_id": "g-006",
+      "condition": "pdf-short",
+      "variant": "haiku",
+      "seconds": 27.440346199902706,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-020",
+      "group_id": "g-020",
+      "condition": "pdf-typical",
+      "variant": "haiku",
+      "seconds": 22.74070439999923,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-029",
+      "group_id": "g-029",
+      "condition": "pdf-short",
+      "variant": "haiku",
+      "seconds": 20.008415199932642,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-033",
+      "group_id": "g-029",
+      "condition": "docx-short",
+      "variant": "haiku",
+      "seconds": 26.34644410002511,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-034",
+      "group_id": "g-034",
+      "condition": "docx-typical",
+      "variant": "haiku",
+      "seconds": 21.847092400072142,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-038",
+      "group_id": "g-006",
+      "condition": "docx-short",
+      "variant": "haiku",
+      "seconds": 24.772430599899963,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-039",
+      "group_id": "g-029",
+      "condition": "docx-short-2",
+      "variant": "haiku",
+      "seconds": 16.6062778000487,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-047",
+      "group_id": "g-001",
+      "condition": "txt-long-dense",
+      "variant": "haiku",
+      "seconds": 31.724958599894308,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-048",
+      "group_id": "g-034",
+      "condition": "txt-typical",
+      "variant": "haiku",
+      "seconds": 37.06715429993346,
+      "status": "ok",
+      "error_code": null
+    }
+  ],
+  "metrics": [
+    {
+      "id": "intake_median_seconds",
+      "variant": "luna",
+      "value": 34.91445330000715,
+      "unit": "seconds",
+      "n": 10,
+      "total": 10,
+      "interval": null
+    },
+    {
+      "id": "intake_p95_seconds",
+      "variant": "luna",
+      "value": 66.75444129994139,
+      "unit": "seconds",
+      "n": 10,
+      "total": 10,
+      "interval": null
+    },
+    {
+      "id": "intake_max_seconds",
+      "variant": "luna",
+      "value": 66.75444129994139,
+      "unit": "seconds",
+      "n": 10,
+      "total": 10,
+      "interval": null
+    },
+    {
+      "id": "early_stop_median_seconds",
+      "variant": "luna",
+      "value": null,
+      "unit": "seconds",
+      "n": 0,
+      "total": 0,
+      "interval": null
+    },
+    {
+      "id": "normal_completed_rate",
+      "variant": "luna",
+      "value": 1.0,
+      "unit": "fraction",
+      "n": 10,
+      "total": 10,
+      "interval": null
+    },
+    {
+      "id": "intake_under_20_seconds_rate",
+      "variant": "luna",
+      "value": 0.1,
+      "unit": "fraction",
+      "n": 10,
+      "total": 10,
+      "interval": null
+    },
+    {
+      "id": "normal_review_rate",
+      "variant": "luna",
+      "value": 0.0,
+      "unit": "fraction",
+      "n": 10,
+      "total": 10,
+      "interval": null
+    },
+    {
+      "id": "normal_quarantine_rate",
+      "variant": "luna",
+      "value": 0.0,
+      "unit": "fraction",
+      "n": 10,
+      "total": 10,
+      "interval": null
+    },
+    {
+      "id": "normal_degraded_rate",
+      "variant": "luna",
+      "value": 0.0,
+      "unit": "fraction",
+      "n": 10,
+      "total": 10,
+      "interval": null
+    },
+    {
+      "id": "expected_early_stop_rate",
+      "variant": "luna",
+      "value": null,
+      "unit": "fraction",
+      "n": 0,
+      "total": 0,
+      "interval": null
+    },
+    {
+      "id": "observed_case_rate",
+      "variant": "luna",
+      "value": 1.0,
+      "unit": "fraction",
+      "n": 10,
+      "total": 10,
+      "interval": null
+    },
+    {
+      "id": "intake_median_seconds",
+      "variant": "deepseek",
+      "value": 33.36002180003561,
+      "unit": "seconds",
+      "n": 9,
+      "total": 10,
+      "interval": null
+    },
+    {
+      "id": "intake_p95_seconds",
+      "variant": "deepseek",
+      "value": 67.88406820001546,
+      "unit": "seconds",
+      "n": 9,
+      "total": 10,
+      "interval": null
+    },
+    {
+      "id": "intake_max_seconds",
+      "variant": "deepseek",
+      "value": 67.88406820001546,
+      "unit": "seconds",
+      "n": 9,
+      "total": 10,
+      "interval": null
+    },
+    {
+      "id": "early_stop_median_seconds",
+      "variant": "deepseek",
+      "value": null,
+      "unit": "seconds",
+      "n": 0,
+      "total": 0,
+      "interval": null
+    },
+    {
+      "id": "normal_completed_rate",
+      "variant": "deepseek",
+      "value": 0.9,
+      "unit": "fraction",
+      "n": 10,
+      "total": 10,
+      "interval": null
+    },
+    {
+      "id": "intake_under_20_seconds_rate",
+      "variant": "deepseek",
+      "value": 0.2222222222222222,
+      "unit": "fraction",
+      "n": 9,
+      "total": 10,
+      "interval": null
+    },
+    {
+      "id": "normal_review_rate",
+      "variant": "deepseek",
+      "value": 0.1,
+      "unit": "fraction",
+      "n": 10,
+      "total": 10,
+      "interval": null
+    },
+    {
+      "id": "normal_quarantine_rate",
+      "variant": "deepseek",
+      "value": 0.0,
+      "unit": "fraction",
+      "n": 10,
+      "total": 10,
+      "interval": null
+    },
+    {
+      "id": "normal_degraded_rate",
+      "variant": "deepseek",
+      "value": 0.0,
+      "unit": "fraction",
+      "n": 10,
+      "total": 10,
+      "interval": null
+    },
+    {
+      "id": "expected_early_stop_rate",
+      "variant": "deepseek",
+      "value": null,
+      "unit": "fraction",
+      "n": 0,
+      "total": 0,
+      "interval": null
+    },
+    {
+      "id": "observed_case_rate",
+      "variant": "deepseek",
+      "value": 1.0,
+      "unit": "fraction",
+      "n": 10,
+      "total": 10,
+      "interval": null
+    },
+    {
+      "id": "intake_median_seconds",
+      "variant": "qwen",
+      "value": 32.14792254997883,
+      "unit": "seconds",
+      "n": 10,
+      "total": 10,
+      "interval": null
+    },
+    {
+      "id": "intake_p95_seconds",
+      "variant": "qwen",
+      "value": 44.63619400002062,
+      "unit": "seconds",
+      "n": 10,
+      "total": 10,
+      "interval": null
+    },
+    {
+      "id": "intake_max_seconds",
+      "variant": "qwen",
+      "value": 44.63619400002062,
+      "unit": "seconds",
+      "n": 10,
+      "total": 10,
+      "interval": null
+    },
+    {
+      "id": "early_stop_median_seconds",
+      "variant": "qwen",
+      "value": null,
+      "unit": "seconds",
+      "n": 0,
+      "total": 0,
+      "interval": null
+    },
+    {
+      "id": "normal_completed_rate",
+      "variant": "qwen",
+      "value": 1.0,
+      "unit": "fraction",
+      "n": 10,
+      "total": 10,
+      "interval": null
+    },
+    {
+      "id": "intake_under_20_seconds_rate",
+      "variant": "qwen",
+      "value": 0.2,
+      "unit": "fraction",
+      "n": 10,
+      "total": 10,
+      "interval": null
+    },
+    {
+      "id": "normal_review_rate",
+      "variant": "qwen",
+      "value": 0.0,
+      "unit": "fraction",
+      "n": 10,
+      "total": 10,
+      "interval": null
+    },
+    {
+      "id": "normal_quarantine_rate",
+      "variant": "qwen",
+      "value": 0.0,
+      "unit": "fraction",
+      "n": 10,
+      "total": 10,
+      "interval": null
+    },
+    {
+      "id": "normal_degraded_rate",
+      "variant": "qwen",
+      "value": 0.0,
+      "unit": "fraction",
+      "n": 10,
+      "total": 10,
+      "interval": null
+    },
+    {
+      "id": "expected_early_stop_rate",
+      "variant": "qwen",
+      "value": null,
+      "unit": "fraction",
+      "n": 0,
+      "total": 0,
+      "interval": null
+    },
+    {
+      "id": "observed_case_rate",
+      "variant": "qwen",
+      "value": 1.0,
+      "unit": "fraction",
+      "n": 10,
+      "total": 10,
+      "interval": null
+    },
+    {
+      "id": "intake_median_seconds",
+      "variant": "haiku",
+      "value": 25.559437349962536,
+      "unit": "seconds",
+      "n": 10,
+      "total": 10,
+      "interval": null
+    },
+    {
+      "id": "intake_p95_seconds",
+      "variant": "haiku",
+      "value": 37.06715429993346,
+      "unit": "seconds",
+      "n": 10,
+      "total": 10,
+      "interval": null
+    },
+    {
+      "id": "intake_max_seconds",
+      "variant": "haiku",
+      "value": 37.06715429993346,
+      "unit": "seconds",
+      "n": 10,
+      "total": 10,
+      "interval": null
+    },
+    {
+      "id": "early_stop_median_seconds",
+      "variant": "haiku",
+      "value": null,
+      "unit": "seconds",
+      "n": 0,
+      "total": 0,
+      "interval": null
+    },
+    {
+      "id": "normal_completed_rate",
+      "variant": "haiku",
+      "value": 1.0,
+      "unit": "fraction",
+      "n": 10,
+      "total": 10,
+      "interval": null
+    },
+    {
+      "id": "intake_under_20_seconds_rate",
+      "variant": "haiku",
+      "value": 0.1,
+      "unit": "fraction",
+      "n": 10,
+      "total": 10,
+      "interval": null
+    },
+    {
+      "id": "normal_review_rate",
+      "variant": "haiku",
+      "value": 0.0,
+      "unit": "fraction",
+      "n": 10,
+      "total": 10,
+      "interval": null
+    },
+    {
+      "id": "normal_quarantine_rate",
+      "variant": "haiku",
+      "value": 0.0,
+      "unit": "fraction",
+      "n": 10,
+      "total": 10,
+      "interval": null
+    },
+    {
+      "id": "normal_degraded_rate",
+      "variant": "haiku",
+      "value": 0.0,
+      "unit": "fraction",
+      "n": 10,
+      "total": 10,
+      "interval": null
+    },
+    {
+      "id": "expected_early_stop_rate",
+      "variant": "haiku",
+      "value": null,
+      "unit": "fraction",
+      "n": 0,
+      "total": 0,
+      "interval": null
+    },
+    {
+      "id": "observed_case_rate",
+      "variant": "haiku",
+      "value": 1.0,
+      "unit": "fraction",
+      "n": 10,
+      "total": 10,
+      "interval": null
+    }
+  ],
+  "targets": [],
+  "judge": null
+}

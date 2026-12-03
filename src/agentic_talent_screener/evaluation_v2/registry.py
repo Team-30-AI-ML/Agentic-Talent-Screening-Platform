@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from .contracts import Suite
+from .suites.efficiency import Efficiency
 from .suites.jd_analysis import JDAnalysis
 from .suites.ranking_demo import RankingDemo
 
@@ -28,6 +29,6 @@ LAYERS = {
     "robustness": Layer("Robustness"),
     "detection": Layer("Detection"),
     "fairness": Layer("Fairness"),
-    "efficiency": Layer("Efficiency"),
+    "efficiency": Layer("Efficiency", Efficiency()),
     "agent-reliability": Layer("Agent reliability"),
 }

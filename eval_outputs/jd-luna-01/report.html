@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Evaluation report: jd-analysis</title>
+  <style>
+  :root { color-scheme: light; font-family: system-ui, sans-serif;
+    color: #152534; background: #f3f6fa; }
+  body { margin: 0; }
+  main { max-width: 76rem; margin: auto; padding: 1.5rem; }
+  header, section, details { background: white; border: 1px solid #d5dee7; border-radius: .6rem;
+    margin-bottom: 1rem; padding: 1.25rem; }
+  header { border-top: 4px solid #1d5b79; }
+  h1, h2 { margin: 0 0 .75rem; line-height: 1.2; overflow-wrap: anywhere; }
+  p { margin: .6rem 0; }
+  a { color: #165477; }
+  nav { display: flex; gap: 1rem; flex-wrap: wrap; margin-top: 1rem; }
+  .muted { color: #45596a; }
+  .status { display: inline-block; font-weight: bold; border-radius: .3rem; padding: .2rem .55rem;
+    background: #daefe2; color: #194429; }
+  .status.partial { background: #fff0cf; color: #683d06; }
+  .notice { border-left: 3px solid #9a5a18; padding-left: .75rem; }
+  .table-scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; text-align: left; }
+  th, td { padding: .6rem; border-bottom: 1px solid #d5dee7; vertical-align: top; white-space: pre-line; }
+  thead th { background: #e9f0f6; }
+  dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .35rem 1rem; }
+  dt, summary { font-weight: bold; }
+  dd { margin: 0; overflow-wrap: anywhere; }
+  summary { cursor: pointer; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <p class="muted">Evaluation report</p>
+    <h1>jd-analysis</h1>
+    <p><span class="status complete">Complete</span></p>
+    <p>Dataset <strong>jd-analysis-synthetic</strong> · Version 1
+      · Split test</p>
+    <p>Case executions: ok: 12</p>
+    
+    <nav aria-label="Other report formats"><a href="results.json">JSON results</a>
+      <a href="report.md">Markdown report</a></nav>
+  </header>
+  <section><h2>Metrics by variant</h2><div class="table-scroll"><table><thead><tr><th scope="col">Metric</th><th scope="col">luna</th></tr></thead><tbody><tr><th scope="row">valid_draft_rate</th><td>1 fraction
+12 / 12 measured</td></tr><tr><th scope="row">family_pass_rate</th><td>1 fraction
+3 / 3 measured</td></tr><tr><th scope="row">anchor_recall</th><td>1 fraction
+36 / 36 measured</td></tr><tr><th scope="row">labelled_requirement_success_rate</th><td>0.91667 fraction
+36 / 36 measured</td></tr><tr><th scope="row">non_scoring_passage_recall</th><td>1 fraction
+12 / 12 measured</td></tr></tbody></table></div></section>
+  <section><h2>Targets</h2><p class="muted">No targets defined.</p></section>
+  
+  <details><summary>Case details (12 executions)</summary><div class="table-scroll"><table><thead><tr><th scope="col">Case</th><th scope="col">Group</th><th scope="col">Condition</th><th scope="col">Variant</th><th scope="col">Status</th><th scope="col">Seconds</th><th scope="col">Failure code</th></tr></thead><tbody><tr><th scope="row">jd-01</th><td>family-01</td><td>control</td><td>luna</td><td>ok</td><td>11.062</td><td>—</td></tr><tr><th scope="row">jd-02</th><td>family-01</td><td>reflowed</td><td>luna</td><td>ok</td><td>7.6059</td><td>—</td></tr><tr><th scope="row">jd-03</th><td>family-01</td><td>noisy</td><td>luna</td><td>ok</td><td>11.846</td><td>—</td></tr><tr><th scope="row">jd-04</th><td>family-01</td><td>paraphrased</td><td>luna</td><td>ok</td><td>10.037</td><td>—</td></tr><tr><th scope="row">jd-05</th><td>family-02</td><td>control</td><td>luna</td><td>ok</td><td>6.4082</td><td>—</td></tr><tr><th scope="row">jd-06</th><td>family-02</td><td>reflowed</td><td>luna</td><td>ok</td><td>9.5651</td><td>—</td></tr><tr><th scope="row">jd-07</th><td>family-02</td><td>noisy</td><td>luna</td><td>ok</td><td>13.109</td><td>—</td></tr><tr><th scope="row">jd-08</th><td>family-02</td><td>paraphrased</td><td>luna</td><td>ok</td><td>4.9558</td><td>—</td></tr><tr><th scope="row">jd-09</th><td>family-03</td><td>control</td><td>luna</td><td>ok</td><td>7.9464</td><td>—</td></tr><tr><th scope="row">jd-10</th><td>family-03</td><td>reflowed</td><td>luna</td><td>ok</td><td>6.4252</td><td>—</td></tr><tr><th scope="row">jd-11</th><td>family-03</td><td>noisy</td><td>luna</td><td>ok</td><td>13.03</td><td>—</td></tr><tr><th scope="row">jd-12</th><td>family-03</td><td>paraphrased</td><td>luna</td><td>ok</td><td>7.0008</td><td>—</td></tr></tbody></table></div></details>
+  <details><summary>Variants</summary><div class="table-scroll"><table><thead><tr><th scope="col">Variant</th><th scope="col">Description</th><th scope="col">Execution</th><th scope="col">Model</th></tr></thead><tbody><tr><th scope="row">luna</th><td>Production drafting with GPT-6 Luna and reasoning disabled.</td><td>hosted</td><td>openai/gpt-6-luna</td></tr></tbody></table></div></details>
+  <details><summary>Run provenance</summary><dl><dt>Suite version</dt><dd>jd-analysis-v1</dd><dt>Metric version</dt><dd>jd-anchors-v1</dd><dt>Dataset SHA-256</dt><dd>826306ca0240633cf474d82ee2918e9c281695d802c7d8a47d8dffedd9636e61</dd><dt>Annotation version</dt><dd>synthetic-jd-anchors-v1</dd><dt>Label origins</dt><dd>synthetic: 12</dd><dt>Code revision</dt><dd>7500730d22685df3d487a1e6d9f81f5bae07785e-dirty</dd><dt>Seed</dt><dd>0</dd></dl></details>
+</main>
+</body>
+</html>

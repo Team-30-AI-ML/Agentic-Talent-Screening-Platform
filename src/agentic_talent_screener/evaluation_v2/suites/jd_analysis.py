@@ -100,6 +100,10 @@ class JDAnalysis(Suite[JDInput, JDLabels, RequirementProfile]):
             id="qwen", model="qwen/qwen3.8-flash", execution="hosted",
             description="Production drafting with Qwen 3.8 Flash and reasoning disabled.",
         ),
+        Variant(
+            id="haiku", model="anthropic/claude-haiku-5.5", execution="hosted",
+            description="Drafting with Claude Haiku 5.5 and reasoning disabled.",
+        ),
     )
 
     def execute(self, case: Case[JDInput], variant: Variant, context: RunContext) -> RequirementProfile:

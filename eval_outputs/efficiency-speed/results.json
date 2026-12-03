@@ -1,0 +1,1885 @@
+{
+  "schema_version": 1,
+  "suite": "efficiency",
+  "suite_version": "intake-pilot-v2",
+  "metric_version": "intake-latency-v1",
+  "is_example": false,
+  "revision": "6c67c98599bf912b412b3fbe32dcb74574be3e6a-dirty",
+  "dataset": "intake-efficiency-replacement",
+  "dataset_version": "1",
+  "dataset_sha256": "0debdd18f5a866ee05ea92db43c1bed6fc6112da4a34fa6bc8dd44c0910c67b3",
+  "annotation_version": null,
+  "split": "test",
+  "label_origins": {},
+  "seed": 0,
+  "status": "complete",
+  "measurement_error": null,
+  "variants": [
+    {
+      "id": "luna",
+      "description": "Production intake with the selected model for both L1b and L2. L3 uses OpenRouter Decisions (liquid/d1.2-ultra) with the production chat fallback (deepseek/deepseek-v4.1-flash-1017).",
+      "execution": "hosted",
+      "model": "openai/gpt-6-luna"
+    },
+    {
+      "id": "deepseek",
+      "description": "Production intake with the selected model for both L1b and L2. L3 uses OpenRouter Decisions (liquid/d1.2-ultra) with the production chat fallback (deepseek/deepseek-v4.1-flash-1017).",
+      "execution": "hosted",
+      "model": "deepseek/deepseek-v4.1-flash-1017"
+    },
+    {
+      "id": "qwen",
+      "description": "Production intake with the selected model for both L1b and L2. L3 uses OpenRouter Decisions (liquid/d1.2-ultra) with the production chat fallback (deepseek/deepseek-v4.1-flash-1017).",
+      "execution": "hosted",
+      "model": "qwen/qwen3.8-flash"
+    },
+    {
+      "id": "haiku",
+      "description": "Production intake with the selected model for both L1b and L2. L3 uses OpenRouter Decisions (liquid/d1.2-ultra) with the production chat fallback (deepseek/deepseek-v4.1-flash-1017).",
+      "execution": "hosted",
+      "model": "anthropic/claude-haiku-5.5"
+    }
+  ],
+  "cases": [
+    {
+      "case_id": "r-002",
+      "group_id": "g-002",
+      "condition": "pdf-typical",
+      "variant": "luna",
+      "seconds": 26.085808599949814,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-003",
+      "group_id": "g-003",
+      "condition": "pdf-typical",
+      "variant": "luna",
+      "seconds": 60.037718300009146,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-004",
+      "group_id": "g-004",
+      "condition": "pdf-long-dense",
+      "variant": "luna",
+      "seconds": 107.43840440001804,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-005",
+      "group_id": "g-005",
+      "condition": "pdf-typical",
+      "variant": "luna",
+      "seconds": 18.410865399986506,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-007",
+      "group_id": "g-007",
+      "condition": "pdf-typical",
+      "variant": "luna",
+      "seconds": 27.339184299926274,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-008",
+      "group_id": "g-008",
+      "condition": "pdf-long-dense",
+      "variant": "luna",
+      "seconds": 75.26186800003052,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-009",
+      "group_id": "g-009",
+      "condition": "pdf-typical",
+      "variant": "luna",
+      "seconds": 53.47430240001995,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-010",
+      "group_id": "g-010",
+      "condition": "pdf-long-dense",
+      "variant": "luna",
+      "seconds": 67.16938590002246,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-011",
+      "group_id": "g-009",
+      "condition": "pdf-typical-2",
+      "variant": "luna",
+      "seconds": 52.16765239997767,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-012",
+      "group_id": "g-012",
+      "condition": "pdf-typical",
+      "variant": "luna",
+      "seconds": 39.008769499952905,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-013",
+      "group_id": "g-013",
+      "condition": "pdf-typical",
+      "variant": "luna",
+      "seconds": 36.670427699922584,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-014",
+      "group_id": "g-014",
+      "condition": "pdf-typical",
+      "variant": "luna",
+      "seconds": 34.94160469993949,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-015",
+      "group_id": "g-015",
+      "condition": "pdf-short",
+      "variant": "luna",
+      "seconds": 28.63532150001265,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-016",
+      "group_id": "g-016",
+      "condition": "pdf-short",
+      "variant": "luna",
+      "seconds": 17.782912699971348,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-017",
+      "group_id": "g-017",
+      "condition": "pdf-long-dense",
+      "variant": "luna",
+      "seconds": 23.097299200017005,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-018",
+      "group_id": "g-018",
+      "condition": "pdf-typical",
+      "variant": "luna",
+      "seconds": 56.96568399993703,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-019",
+      "group_id": "g-019",
+      "condition": "pdf-long-dense",
+      "variant": "luna",
+      "seconds": 45.48657309997361,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-021",
+      "group_id": "g-021",
+      "condition": "pdf-short",
+      "variant": "luna",
+      "seconds": 14.821455800090916,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-022",
+      "group_id": "g-022",
+      "condition": "pdf-typical",
+      "variant": "luna",
+      "seconds": 28.900826600030996,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-023",
+      "group_id": "g-023",
+      "condition": "pdf-typical",
+      "variant": "luna",
+      "seconds": 31.94559030001983,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-024",
+      "group_id": "g-024",
+      "condition": "pdf-typical",
+      "variant": "luna",
+      "seconds": 31.817356900079176,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-025",
+      "group_id": "g-025",
+      "condition": "pdf-typical",
+      "variant": "luna",
+      "seconds": 21.60750010004267,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-026",
+      "group_id": "g-026",
+      "condition": "pdf-long-dense",
+      "variant": "luna",
+      "seconds": 80.77613270003349,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-027",
+      "group_id": "g-027",
+      "condition": "pdf-typical",
+      "variant": "luna",
+      "seconds": 50.26433260005433,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-028",
+      "group_id": "g-028",
+      "condition": "pdf-typical",
+      "variant": "luna",
+      "seconds": 50.593589000054635,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-030",
+      "group_id": "g-030",
+      "condition": "pdf-typical",
+      "variant": "luna",
+      "seconds": 46.9915927000111,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-031",
+      "group_id": "g-031",
+      "condition": "docx-long-dense",
+      "variant": "luna",
+      "seconds": 61.1773604999762,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-032",
+      "group_id": "g-032",
+      "condition": "docx-long-dense",
+      "variant": "luna",
+      "seconds": 38.068759899935685,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-035",
+      "group_id": "g-008",
+      "condition": "docx-long-dense",
+      "variant": "luna",
+      "seconds": 84.48520590004046,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-036",
+      "group_id": "g-036",
+      "condition": "docx-typical",
+      "variant": "luna",
+      "seconds": 53.998842699918896,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-037",
+      "group_id": "g-037",
+      "condition": "docx-short",
+      "variant": "luna",
+      "seconds": 29.921415699995123,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-040",
+      "group_id": "g-040",
+      "condition": "docx-typical",
+      "variant": "luna",
+      "seconds": 35.81292480009142,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-041",
+      "group_id": "g-041",
+      "condition": "txt-typical",
+      "variant": "luna",
+      "seconds": 31.837456900044344,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-042",
+      "group_id": "g-010",
+      "condition": "txt-long-dense",
+      "variant": "luna",
+      "seconds": 66.15596999996342,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-043",
+      "group_id": "g-008",
+      "condition": "txt-long-dense",
+      "variant": "luna",
+      "seconds": 79.6456817999715,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-044",
+      "group_id": "g-044",
+      "condition": "txt-typical",
+      "variant": "luna",
+      "seconds": 17.366759600001387,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-045",
+      "group_id": "g-045",
+      "condition": "txt-typical",
+      "variant": "luna",
+      "seconds": 35.43089230009355,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-046",
+      "group_id": "g-046",
+      "condition": "txt-typical",
+      "variant": "luna",
+      "seconds": 34.24223680002615,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-049",
+      "group_id": "g-049",
+      "condition": "txt-typical",
+      "variant": "luna",
+      "seconds": 39.9382705000462,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-050",
+      "group_id": "g-050",
+      "condition": "txt-typical",
+      "variant": "luna",
+      "seconds": 43.36876179999672,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-002",
+      "group_id": "g-002",
+      "condition": "pdf-typical",
+      "variant": "deepseek",
+      "seconds": 24.70346830005292,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-003",
+      "group_id": "g-003",
+      "condition": "pdf-typical",
+      "variant": "deepseek",
+      "seconds": 39.402164899976924,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-004",
+      "group_id": "g-004",
+      "condition": "pdf-long-dense",
+      "variant": "deepseek",
+      "seconds": 42.15871850005351,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-005",
+      "group_id": "g-005",
+      "condition": "pdf-typical",
+      "variant": "deepseek",
+      "seconds": 11.127375799929723,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-007",
+      "group_id": "g-007",
+      "condition": "pdf-typical",
+      "variant": "deepseek",
+      "seconds": 20.810089299920946,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-008",
+      "group_id": "g-008",
+      "condition": "pdf-long-dense",
+      "variant": "deepseek",
+      "seconds": 35.36608259996865,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-009",
+      "group_id": "g-009",
+      "condition": "pdf-typical",
+      "variant": "deepseek",
+      "seconds": 41.70307500008494,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-010",
+      "group_id": "g-010",
+      "condition": "pdf-long-dense",
+      "variant": "deepseek",
+      "seconds": 39.39144569996279,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-011",
+      "group_id": "g-009",
+      "condition": "pdf-typical-2",
+      "variant": "deepseek",
+      "seconds": 10.682638800004497,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-012",
+      "group_id": "g-012",
+      "condition": "pdf-typical",
+      "variant": "deepseek",
+      "seconds": 22.85506620001979,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-013",
+      "group_id": "g-013",
+      "condition": "pdf-typical",
+      "variant": "deepseek",
+      "seconds": 56.0881160000572,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-014",
+      "group_id": "g-014",
+      "condition": "pdf-typical",
+      "variant": "deepseek",
+      "seconds": 61.64813230000436,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-015",
+      "group_id": "g-015",
+      "condition": "pdf-short",
+      "variant": "deepseek",
+      "seconds": 22.13556189998053,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-016",
+      "group_id": "g-016",
+      "condition": "pdf-short",
+      "variant": "deepseek",
+      "seconds": 36.44232989999,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-017",
+      "group_id": "g-017",
+      "condition": "pdf-long-dense",
+      "variant": "deepseek",
+      "seconds": 35.640036699944176,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-018",
+      "group_id": "g-018",
+      "condition": "pdf-typical",
+      "variant": "deepseek",
+      "seconds": 36.99099640001077,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-019",
+      "group_id": "g-019",
+      "condition": "pdf-long-dense",
+      "variant": "deepseek",
+      "seconds": 84.4460231999401,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-021",
+      "group_id": "g-021",
+      "condition": "pdf-short",
+      "variant": "deepseek",
+      "seconds": 56.91382360004354,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-022",
+      "group_id": "g-022",
+      "condition": "pdf-typical",
+      "variant": "deepseek",
+      "seconds": 43.59158180002123,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-023",
+      "group_id": "g-023",
+      "condition": "pdf-typical",
+      "variant": "deepseek",
+      "seconds": 90.00847290002275,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-024",
+      "group_id": "g-024",
+      "condition": "pdf-typical",
+      "variant": "deepseek",
+      "seconds": 62.97420820000116,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-025",
+      "group_id": "g-025",
+      "condition": "pdf-typical",
+      "variant": "deepseek",
+      "seconds": 13.614882900030352,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-026",
+      "group_id": "g-026",
+      "condition": "pdf-long-dense",
+      "variant": "deepseek",
+      "seconds": 88.70959129999392,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-027",
+      "group_id": "g-027",
+      "condition": "pdf-typical",
+      "variant": "deepseek",
+      "seconds": 79.95977700001094,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-028",
+      "group_id": "g-028",
+      "condition": "pdf-typical",
+      "variant": "deepseek",
+      "seconds": 75.18708469998091,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-030",
+      "group_id": "g-030",
+      "condition": "pdf-typical",
+      "variant": "deepseek",
+      "seconds": 26.612907800008543,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-031",
+      "group_id": "g-031",
+      "condition": "docx-long-dense",
+      "variant": "deepseek",
+      "seconds": 24.564874700037763,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-032",
+      "group_id": "g-032",
+      "condition": "docx-long-dense",
+      "variant": "deepseek",
+      "seconds": 56.39615429996047,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-035",
+      "group_id": "g-008",
+      "condition": "docx-long-dense",
+      "variant": "deepseek",
+      "seconds": 48.65644249995239,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-036",
+      "group_id": "g-036",
+      "condition": "docx-typical",
+      "variant": "deepseek",
+      "seconds": 45.10961210005917,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-037",
+      "group_id": "g-037",
+      "condition": "docx-short",
+      "variant": "deepseek",
+      "seconds": 35.64056149998214,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-040",
+      "group_id": "g-040",
+      "condition": "docx-typical",
+      "variant": "deepseek",
+      "seconds": 48.10720800003037,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-041",
+      "group_id": "g-041",
+      "condition": "txt-typical",
+      "variant": "deepseek",
+      "seconds": 16.46589769993443,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-042",
+      "group_id": "g-010",
+      "condition": "txt-long-dense",
+      "variant": "deepseek",
+      "seconds": 40.54039570002351,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-043",
+      "group_id": "g-008",
+      "condition": "txt-long-dense",
+      "variant": "deepseek",
+      "seconds": 76.57192130002659,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-044",
+      "group_id": "g-044",
+      "condition": "txt-typical",
+      "variant": "deepseek",
+      "seconds": 36.353317499975674,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-045",
+      "group_id": "g-045",
+      "condition": "txt-typical",
+      "variant": "deepseek",
+      "seconds": 26.529227700084448,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-046",
+      "group_id": "g-046",
+      "condition": "txt-typical",
+      "variant": "deepseek",
+      "seconds": 41.05107540008612,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-049",
+      "group_id": "g-049",
+      "condition": "txt-typical",
+      "variant": "deepseek",
+      "seconds": 30.026986499899067,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-050",
+      "group_id": "g-050",
+      "condition": "txt-typical",
+      "variant": "deepseek",
+      "seconds": 56.83599289995618,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-002",
+      "group_id": "g-002",
+      "condition": "pdf-typical",
+      "variant": "qwen",
+      "seconds": 38.712412099936046,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-003",
+      "group_id": "g-003",
+      "condition": "pdf-typical",
+      "variant": "qwen",
+      "seconds": 43.37554879998788,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-004",
+      "group_id": "g-004",
+      "condition": "pdf-long-dense",
+      "variant": "qwen",
+      "seconds": 108.0605025999248,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-005",
+      "group_id": "g-005",
+      "condition": "pdf-typical",
+      "variant": "qwen",
+      "seconds": 19.70691079995595,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-007",
+      "group_id": "g-007",
+      "condition": "pdf-typical",
+      "variant": "qwen",
+      "seconds": 27.135357500053942,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-008",
+      "group_id": "g-008",
+      "condition": "pdf-long-dense",
+      "variant": "qwen",
+      "seconds": 66.9229045000393,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-009",
+      "group_id": "g-009",
+      "condition": "pdf-typical",
+      "variant": "qwen",
+      "seconds": 20.43387489998713,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-010",
+      "group_id": "g-010",
+      "condition": "pdf-long-dense",
+      "variant": "qwen",
+      "seconds": 76.65419720008504,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-011",
+      "group_id": "g-009",
+      "condition": "pdf-typical-2",
+      "variant": "qwen",
+      "seconds": 27.005151999997906,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-012",
+      "group_id": "g-012",
+      "condition": "pdf-typical",
+      "variant": "qwen",
+      "seconds": 40.90626990003511,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-013",
+      "group_id": "g-013",
+      "condition": "pdf-typical",
+      "variant": "qwen",
+      "seconds": 54.19152410002425,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-014",
+      "group_id": "g-014",
+      "condition": "pdf-typical",
+      "variant": "qwen",
+      "seconds": 69.81107840000186,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-015",
+      "group_id": "g-015",
+      "condition": "pdf-short",
+      "variant": "qwen",
+      "seconds": 18.849133200012147,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-016",
+      "group_id": "g-016",
+      "condition": "pdf-short",
+      "variant": "qwen",
+      "seconds": 14.337357899989001,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-017",
+      "group_id": "g-017",
+      "condition": "pdf-long-dense",
+      "variant": "qwen",
+      "seconds": 27.719246400054544,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-018",
+      "group_id": "g-018",
+      "condition": "pdf-typical",
+      "variant": "qwen",
+      "seconds": 33.8229462999152,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-019",
+      "group_id": "g-019",
+      "condition": "pdf-long-dense",
+      "variant": "qwen",
+      "seconds": 48.9232138999505,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-021",
+      "group_id": "g-021",
+      "condition": "pdf-short",
+      "variant": "qwen",
+      "seconds": 40.26687649998348,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-022",
+      "group_id": "g-022",
+      "condition": "pdf-typical",
+      "variant": "qwen",
+      "seconds": 50.639872499974445,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-023",
+      "group_id": "g-023",
+      "condition": "pdf-typical",
+      "variant": "qwen",
+      "seconds": 39.48068429995328,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-024",
+      "group_id": "g-024",
+      "condition": "pdf-typical",
+      "variant": "qwen",
+      "seconds": 21.795930900028907,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-025",
+      "group_id": "g-025",
+      "condition": "pdf-typical",
+      "variant": "qwen",
+      "seconds": 24.571998100029305,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-026",
+      "group_id": "g-026",
+      "condition": "pdf-long-dense",
+      "variant": "qwen",
+      "seconds": 64.87940179998986,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-027",
+      "group_id": "g-027",
+      "condition": "pdf-typical",
+      "variant": "qwen",
+      "seconds": 30.68984060001094,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-028",
+      "group_id": "g-028",
+      "condition": "pdf-typical",
+      "variant": "qwen",
+      "seconds": 25.020098200067878,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-030",
+      "group_id": "g-030",
+      "condition": "pdf-typical",
+      "variant": "qwen",
+      "seconds": 40.78337509999983,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-031",
+      "group_id": "g-031",
+      "condition": "docx-long-dense",
+      "variant": "qwen",
+      "seconds": 60.47968640003819,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-032",
+      "group_id": "g-032",
+      "condition": "docx-long-dense",
+      "variant": "qwen",
+      "seconds": 52.012908400036395,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-035",
+      "group_id": "g-008",
+      "condition": "docx-long-dense",
+      "variant": "qwen",
+      "seconds": 108.41568279999774,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-036",
+      "group_id": "g-036",
+      "condition": "docx-typical",
+      "variant": "qwen",
+      "seconds": 39.273107500048354,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-037",
+      "group_id": "g-037",
+      "condition": "docx-short",
+      "variant": "qwen",
+      "seconds": 32.898710699984804,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-040",
+      "group_id": "g-040",
+      "condition": "docx-typical",
+      "variant": "qwen",
+      "seconds": 15.474499100004323,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-041",
+      "group_id": "g-041",
+      "condition": "txt-typical",
+      "variant": "qwen",
+      "seconds": 36.41469559993129,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-042",
+      "group_id": "g-010",
+      "condition": "txt-long-dense",
+      "variant": "qwen",
+      "seconds": 48.19060259999242,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-043",
+      "group_id": "g-008",
+      "condition": "txt-long-dense",
+      "variant": "qwen",
+      "seconds": 71.27182449994143,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-044",
+      "group_id": "g-044",
+      "condition": "txt-typical",
+      "variant": "qwen",
+      "seconds": 25.878051499952562,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-045",
+      "group_id": "g-045",
+      "condition": "txt-typical",
+      "variant": "qwen",
+      "seconds": 55.42719910002779,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-046",
+      "group_id": "g-046",
+      "condition": "txt-typical",
+      "variant": "qwen",
+      "seconds": 60.1524712999817,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-049",
+      "group_id": "g-049",
+      "condition": "txt-typical",
+      "variant": "qwen",
+      "seconds": 31.412750000017695,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-050",
+      "group_id": "g-050",
+      "condition": "txt-typical",
+      "variant": "qwen",
+      "seconds": 37.32911749999039,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-002",
+      "group_id": "g-002",
+      "condition": "pdf-typical",
+      "variant": "haiku",
+      "seconds": 31.357522900099866,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-003",
+      "group_id": "g-003",
+      "condition": "pdf-typical",
+      "variant": "haiku",
+      "seconds": 41.25887290004175,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-004",
+      "group_id": "g-004",
+      "condition": "pdf-long-dense",
+      "variant": "haiku",
+      "seconds": 53.1856324999826,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-005",
+      "group_id": "g-005",
+      "condition": "pdf-typical",
+      "variant": "haiku",
+      "seconds": 21.844067699974403,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-007",
+      "group_id": "g-007",
+      "condition": "pdf-typical",
+      "variant": "haiku",
+      "seconds": 26.591136600007303,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-008",
+      "group_id": "g-008",
+      "condition": "pdf-long-dense",
+      "variant": "haiku",
+      "seconds": 44.468169300002046,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-009",
+      "group_id": "g-009",
+      "condition": "pdf-typical",
+      "variant": "haiku",
+      "seconds": 16.48102750000544,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-010",
+      "group_id": "g-010",
+      "condition": "pdf-long-dense",
+      "variant": "haiku",
+      "seconds": 34.080143700004555,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-011",
+      "group_id": "g-009",
+      "condition": "pdf-typical-2",
+      "variant": "haiku",
+      "seconds": 43.14650500006974,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-012",
+      "group_id": "g-012",
+      "condition": "pdf-typical",
+      "variant": "haiku",
+      "seconds": 44.585799299995415,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-013",
+      "group_id": "g-013",
+      "condition": "pdf-typical",
+      "variant": "haiku",
+      "seconds": 63.325536300078966,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-014",
+      "group_id": "g-014",
+      "condition": "pdf-typical",
+      "variant": "haiku",
+      "seconds": 23.029623099952005,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-015",
+      "group_id": "g-015",
+      "condition": "pdf-short",
+      "variant": "haiku",
+      "seconds": 12.754916799953207,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-016",
+      "group_id": "g-016",
+      "condition": "pdf-short",
+      "variant": "haiku",
+      "seconds": 9.849904499948025,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-017",
+      "group_id": "g-017",
+      "condition": "pdf-long-dense",
+      "variant": "haiku",
+      "seconds": 16.41848029999528,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-018",
+      "group_id": "g-018",
+      "condition": "pdf-typical",
+      "variant": "haiku",
+      "seconds": 27.95793070003856,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-019",
+      "group_id": "g-019",
+      "condition": "pdf-long-dense",
+      "variant": "haiku",
+      "seconds": 29.52879260003101,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-021",
+      "group_id": "g-021",
+      "condition": "pdf-short",
+      "variant": "haiku",
+      "seconds": 13.029554300010204,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-022",
+      "group_id": "g-022",
+      "condition": "pdf-typical",
+      "variant": "haiku",
+      "seconds": 32.96550649998244,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-023",
+      "group_id": "g-023",
+      "condition": "pdf-typical",
+      "variant": "haiku",
+      "seconds": 15.154951000004075,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-024",
+      "group_id": "g-024",
+      "condition": "pdf-typical",
+      "variant": "haiku",
+      "seconds": 30.711689100018702,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-025",
+      "group_id": "g-025",
+      "condition": "pdf-typical",
+      "variant": "haiku",
+      "seconds": 15.152725899941288,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-026",
+      "group_id": "g-026",
+      "condition": "pdf-long-dense",
+      "variant": "haiku",
+      "seconds": 78.82743239996489,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-027",
+      "group_id": "g-027",
+      "condition": "pdf-typical",
+      "variant": "haiku",
+      "seconds": 15.758759999996983,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-028",
+      "group_id": "g-028",
+      "condition": "pdf-typical",
+      "variant": "haiku",
+      "seconds": 12.832312399987131,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-030",
+      "group_id": "g-030",
+      "condition": "pdf-typical",
+      "variant": "haiku",
+      "seconds": 30.92976389999967,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-031",
+      "group_id": "g-031",
+      "condition": "docx-long-dense",
+      "variant": "haiku",
+      "seconds": 18.97178919997532,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-032",
+      "group_id": "g-032",
+      "condition": "docx-long-dense",
+      "variant": "haiku",
+      "seconds": 34.53761810006108,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-035",
+      "group_id": "g-008",
+      "condition": "docx-long-dense",
+      "variant": "haiku",
+      "seconds": 59.277330499957316,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-036",
+      "group_id": "g-036",
+      "condition": "docx-typical",
+      "variant": "haiku",
+      "seconds": 29.974715400021523,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-037",
+      "group_id": "g-037",
+      "condition": "docx-short",
+      "variant": "haiku",
+      "seconds": 30.55485990003217,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-040",
+      "group_id": "g-040",
+      "condition": "docx-typical",
+      "variant": "haiku",
+      "seconds": 42.045113099971786,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-041",
+      "group_id": "g-041",
+      "condition": "txt-typical",
+      "variant": "haiku",
+      "seconds": 12.359303200035356,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-042",
+      "group_id": "g-010",
+      "condition": "txt-long-dense",
+      "variant": "haiku",
+      "seconds": 33.376780200051144,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-043",
+      "group_id": "g-008",
+      "condition": "txt-long-dense",
+      "variant": "haiku",
+      "seconds": 40.06825539993588,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-044",
+      "group_id": "g-044",
+      "condition": "txt-typical",
+      "variant": "haiku",
+      "seconds": 11.3627387000015,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-045",
+      "group_id": "g-045",
+      "condition": "txt-typical",
+      "variant": "haiku",
+      "seconds": 23.376435399986804,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-046",
+      "group_id": "g-046",
+      "condition": "txt-typical",
+      "variant": "haiku",
+      "seconds": 43.10121250001248,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-049",
+      "group_id": "g-049",
+      "condition": "txt-typical",
+      "variant": "haiku",
+      "seconds": 22.847215199959464,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-050",
+      "group_id": "g-050",
+      "condition": "txt-typical",
+      "variant": "haiku",
+      "seconds": 24.780493800062686,
+      "status": "ok",
+      "error_code": null
+    }
+  ],
+  "metrics": [
+    {
+      "id": "intake_median_seconds",
+      "variant": "luna",
+      "value": 38.538764699944295,
+      "unit": "seconds",
+      "n": 40,
+      "total": 40,
+      "interval": null
+    },
+    {
+      "id": "intake_p95_seconds",
+      "variant": "luna",
+      "value": 80.77613270003349,
+      "unit": "seconds",
+      "n": 40,
+      "total": 40,
+      "interval": null
+    },
+    {
+      "id": "intake_max_seconds",
+      "variant": "luna",
+      "value": 107.43840440001804,
+      "unit": "seconds",
+      "n": 40,
+      "total": 40,
+      "interval": null
+    },
+    {
+      "id": "early_stop_median_seconds",
+      "variant": "luna",
+      "value": null,
+      "unit": "seconds",
+      "n": 0,
+      "total": 0,
+      "interval": null
+    },
+    {
+      "id": "normal_completed_rate",
+      "variant": "luna",
+      "value": 1.0,
+      "unit": "fraction",
+      "n": 40,
+      "total": 40,
+      "interval": null
+    },
+    {
+      "id": "intake_under_20_seconds_rate",
+      "variant": "luna",
+      "value": 0.1,
+      "unit": "fraction",
+      "n": 40,
+      "total": 40,
+      "interval": null
+    },
+    {
+      "id": "normal_review_rate",
+      "variant": "luna",
+      "value": 0.0,
+      "unit": "fraction",
+      "n": 40,
+      "total": 40,
+      "interval": null
+    },
+    {
+      "id": "normal_quarantine_rate",
+      "variant": "luna",
+      "value": 0.0,
+      "unit": "fraction",
+      "n": 40,
+      "total": 40,
+      "interval": null
+    },
+    {
+      "id": "normal_degraded_rate",
+      "variant": "luna",
+      "value": 0.0,
+      "unit": "fraction",
+      "n": 40,
+      "total": 40,
+      "interval": null
+    },
+    {
+      "id": "expected_early_stop_rate",
+      "variant": "luna",
+      "value": null,
+      "unit": "fraction",
+      "n": 0,
+      "total": 0,
+      "interval": null
+    },
+    {
+      "id": "observed_case_rate",
+      "variant": "luna",
+      "value": 1.0,
+      "unit": "fraction",
+      "n": 40,
+      "total": 40,
+      "interval": null
+    },
+    {
+      "id": "intake_median_seconds",
+      "variant": "deepseek",
+      "value": 36.353317499975674,
+      "unit": "seconds",
+      "n": 29,
+      "total": 40,
+      "interval": null
+    },
+    {
+      "id": "intake_p95_seconds",
+      "variant": "deepseek",
+      "value": 75.18708469998091,
+      "unit": "seconds",
+      "n": 29,
+      "total": 40,
+      "interval": null
+    },
+    {
+      "id": "intake_max_seconds",
+      "variant": "deepseek",
+      "value": 90.00847290002275,
+      "unit": "seconds",
+      "n": 29,
+      "total": 40,
+      "interval": null
+    },
+    {
+      "id": "early_stop_median_seconds",
+      "variant": "deepseek",
+      "value": null,
+      "unit": "seconds",
+      "n": 0,
+      "total": 0,
+      "interval": null
+    },
+    {
+      "id": "normal_completed_rate",
+      "variant": "deepseek",
+      "value": 0.725,
+      "unit": "fraction",
+      "n": 40,
+      "total": 40,
+      "interval": null
+    },
+    {
+      "id": "intake_under_20_seconds_rate",
+      "variant": "deepseek",
+      "value": 0.13793103448275862,
+      "unit": "fraction",
+      "n": 29,
+      "total": 40,
+      "interval": null
+    },
+    {
+      "id": "normal_review_rate",
+      "variant": "deepseek",
+      "value": 0.275,
+      "unit": "fraction",
+      "n": 40,
+      "total": 40,
+      "interval": null
+    },
+    {
+      "id": "normal_quarantine_rate",
+      "variant": "deepseek",
+      "value": 0.0,
+      "unit": "fraction",
+      "n": 40,
+      "total": 40,
+      "interval": null
+    },
+    {
+      "id": "normal_degraded_rate",
+      "variant": "deepseek",
+      "value": 0.0,
+      "unit": "fraction",
+      "n": 40,
+      "total": 40,
+      "interval": null
+    },
+    {
+      "id": "expected_early_stop_rate",
+      "variant": "deepseek",
+      "value": null,
+      "unit": "fraction",
+      "n": 0,
+      "total": 0,
+      "interval": null
+    },
+    {
+      "id": "observed_case_rate",
+      "variant": "deepseek",
+      "value": 1.0,
+      "unit": "fraction",
+      "n": 40,
+      "total": 40,
+      "interval": null
+    },
+    {
+      "id": "intake_median_seconds",
+      "variant": "qwen",
+      "value": 39.37689590000082,
+      "unit": "seconds",
+      "n": 40,
+      "total": 40,
+      "interval": null
+    },
+    {
+      "id": "intake_p95_seconds",
+      "variant": "qwen",
+      "value": 76.65419720008504,
+      "unit": "seconds",
+      "n": 40,
+      "total": 40,
+      "interval": null
+    },
+    {
+      "id": "intake_max_seconds",
+      "variant": "qwen",
+      "value": 108.41568279999774,
+      "unit": "seconds",
+      "n": 40,
+      "total": 40,
+      "interval": null
+    },
+    {
+      "id": "early_stop_median_seconds",
+      "variant": "qwen",
+      "value": null,
+      "unit": "seconds",
+      "n": 0,
+      "total": 0,
+      "interval": null
+    },
+    {
+      "id": "normal_completed_rate",
+      "variant": "qwen",
+      "value": 1.0,
+      "unit": "fraction",
+      "n": 40,
+      "total": 40,
+      "interval": null
+    },
+    {
+      "id": "intake_under_20_seconds_rate",
+      "variant": "qwen",
+      "value": 0.1,
+      "unit": "fraction",
+      "n": 40,
+      "total": 40,
+      "interval": null
+    },
+    {
+      "id": "normal_review_rate",
+      "variant": "qwen",
+      "value": 0.0,
+      "unit": "fraction",
+      "n": 40,
+      "total": 40,
+      "interval": null
+    },
+    {
+      "id": "normal_quarantine_rate",
+      "variant": "qwen",
+      "value": 0.0,
+      "unit": "fraction",
+      "n": 40,
+      "total": 40,
+      "interval": null
+    },
+    {
+      "id": "normal_degraded_rate",
+      "variant": "qwen",
+      "value": 0.0,
+      "unit": "fraction",
+      "n": 40,
+      "total": 40,
+      "interval": null
+    },
+    {
+      "id": "expected_early_stop_rate",
+      "variant": "qwen",
+      "value": null,
+      "unit": "fraction",
+      "n": 0,
+      "total": 0,
+      "interval": null
+    },
+    {
+      "id": "observed_case_rate",
+      "variant": "qwen",
+      "value": 1.0,
+      "unit": "fraction",
+      "n": 40,
+      "total": 40,
+      "interval": null
+    },
+    {
+      "id": "intake_median_seconds",
+      "variant": "haiku",
+      "value": 29.52879260003101,
+      "unit": "seconds",
+      "n": 39,
+      "total": 40,
+      "interval": null
+    },
+    {
+      "id": "intake_p95_seconds",
+      "variant": "haiku",
+      "value": 63.325536300078966,
+      "unit": "seconds",
+      "n": 39,
+      "total": 40,
+      "interval": null
+    },
+    {
+      "id": "intake_max_seconds",
+      "variant": "haiku",
+      "value": 78.82743239996489,
+      "unit": "seconds",
+      "n": 39,
+      "total": 40,
+      "interval": null
+    },
+    {
+      "id": "early_stop_median_seconds",
+      "variant": "haiku",
+      "value": null,
+      "unit": "seconds",
+      "n": 0,
+      "total": 0,
+      "interval": null
+    },
+    {
+      "id": "normal_completed_rate",
+      "variant": "haiku",
+      "value": 0.975,
+      "unit": "fraction",
+      "n": 40,
+      "total": 40,
+      "interval": null
+    },
+    {
+      "id": "intake_under_20_seconds_rate",
+      "variant": "haiku",
+      "value": 0.3076923076923077,
+      "unit": "fraction",
+      "n": 39,
+      "total": 40,
+      "interval": null
+    },
+    {
+      "id": "normal_review_rate",
+      "variant": "haiku",
+      "value": 0.025,
+      "unit": "fraction",
+      "n": 40,
+      "total": 40,
+      "interval": null
+    },
+    {
+      "id": "normal_quarantine_rate",
+      "variant": "haiku",
+      "value": 0.0,
+      "unit": "fraction",
+      "n": 40,
+      "total": 40,
+      "interval": null
+    },
+    {
+      "id": "normal_degraded_rate",
+      "variant": "haiku",
+      "value": 0.0,
+      "unit": "fraction",
+      "n": 40,
+      "total": 40,
+      "interval": null
+    },
+    {
+      "id": "expected_early_stop_rate",
+      "variant": "haiku",
+      "value": null,
+      "unit": "fraction",
+      "n": 0,
+      "total": 0,
+      "interval": null
+    },
+    {
+      "id": "observed_case_rate",
+      "variant": "haiku",
+      "value": 1.0,
+      "unit": "fraction",
+      "n": 40,
+      "total": 40,
+      "interval": null
+    }
+  ],
+  "targets": [],
+  "judge": null
+}

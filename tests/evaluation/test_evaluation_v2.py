@@ -28,7 +28,8 @@ def test_cli_lists_layers_and_runs_the_offline_example(tmp_path, capsys, monkeyp
     assert len(layers) == 9
     assert ["matching-ranking", "example"] in layers
     assert ["jd-analysis", "ready"] in layers
-    assert sum(status == "planned" for _, status in layers) == 7
+    assert ["efficiency", "ready"] in layers
+    assert sum(status == "planned" for _, status in layers) == 6
 
     assert cli.main(["validate", *DEMO_ARGS]) == 0
     out = tmp_path / "eval_outputs" / "demo"

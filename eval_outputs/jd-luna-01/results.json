@@ -1,0 +1,186 @@
+{
+  "schema_version": 1,
+  "suite": "jd-analysis",
+  "suite_version": "jd-analysis-v1",
+  "metric_version": "jd-anchors-v1",
+  "is_example": false,
+  "revision": "7500730d22685df3d487a1e6d9f81f5bae07785e-dirty",
+  "dataset": "jd-analysis-synthetic",
+  "dataset_version": "1",
+  "dataset_sha256": "826306ca0240633cf474d82ee2918e9c281695d802c7d8a47d8dffedd9636e61",
+  "annotation_version": "synthetic-jd-anchors-v1",
+  "split": "test",
+  "label_origins": {
+    "synthetic": 12
+  },
+  "seed": 0,
+  "status": "complete",
+  "measurement_error": null,
+  "variants": [
+    {
+      "id": "luna",
+      "description": "Production drafting with GPT-6 Luna and reasoning disabled.",
+      "execution": "hosted",
+      "model": "openai/gpt-6-luna"
+    }
+  ],
+  "cases": [
+    {
+      "case_id": "jd-01",
+      "group_id": "family-01",
+      "condition": "control",
+      "variant": "luna",
+      "seconds": 11.061575199943036,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "jd-02",
+      "group_id": "family-01",
+      "condition": "reflowed",
+      "variant": "luna",
+      "seconds": 7.605945499963127,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "jd-03",
+      "group_id": "family-01",
+      "condition": "noisy",
+      "variant": "luna",
+      "seconds": 11.84597909997683,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "jd-04",
+      "group_id": "family-01",
+      "condition": "paraphrased",
+      "variant": "luna",
+      "seconds": 10.03714879998006,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "jd-05",
+      "group_id": "family-02",
+      "condition": "control",
+      "variant": "luna",
+      "seconds": 6.408240200020373,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "jd-06",
+      "group_id": "family-02",
+      "condition": "reflowed",
+      "variant": "luna",
+      "seconds": 9.56507660006173,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "jd-07",
+      "group_id": "family-02",
+      "condition": "noisy",
+      "variant": "luna",
+      "seconds": 13.108611600007862,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "jd-08",
+      "group_id": "family-02",
+      "condition": "paraphrased",
+      "variant": "luna",
+      "seconds": 4.955849999911152,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "jd-09",
+      "group_id": "family-03",
+      "condition": "control",
+      "variant": "luna",
+      "seconds": 7.946373299928382,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "jd-10",
+      "group_id": "family-03",
+      "condition": "reflowed",
+      "variant": "luna",
+      "seconds": 6.425211200024933,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "jd-11",
+      "group_id": "family-03",
+      "condition": "noisy",
+      "variant": "luna",
+      "seconds": 13.029690800001845,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "jd-12",
+      "group_id": "family-03",
+      "condition": "paraphrased",
+      "variant": "luna",
+      "seconds": 7.000753300031647,
+      "status": "ok",
+      "error_code": null
+    }
+  ],
+  "metrics": [
+    {
+      "id": "valid_draft_rate",
+      "variant": "luna",
+      "value": 1.0,
+      "unit": "fraction",
+      "n": 12,
+      "total": 12,
+      "interval": null
+    },
+    {
+      "id": "family_pass_rate",
+      "variant": "luna",
+      "value": 1.0,
+      "unit": "fraction",
+      "n": 3,
+      "total": 3,
+      "interval": null
+    },
+    {
+      "id": "anchor_recall",
+      "variant": "luna",
+      "value": 1.0,
+      "unit": "fraction",
+      "n": 36,
+      "total": 36,
+      "interval": null
+    },
+    {
+      "id": "labelled_requirement_success_rate",
+      "variant": "luna",
+      "value": 0.9166666666666666,
+      "unit": "fraction",
+      "n": 36,
+      "total": 36,
+      "interval": null
+    },
+    {
+      "id": "non_scoring_passage_recall",
+      "variant": "luna",
+      "value": 1.0,
+      "unit": "fraction",
+      "n": 12,
+      "total": 12,
+      "interval": null
+    }
+  ],
+  "targets": [],
+  "judge": null
+}

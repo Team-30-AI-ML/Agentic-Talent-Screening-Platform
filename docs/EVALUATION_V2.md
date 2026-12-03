@@ -49,7 +49,7 @@ uv run python -m agentic_talent_screener.evaluation_v2 run \
 ```
 
 The suite calls production JD drafting with reasoning disabled, as the worker does.
-The hosted variants are `luna`, `deepseek`, and `qwen`; omit `--variant` to compare
+The hosted variants are `luna`, `deepseek`, `qwen`, and `haiku`. Omit `--variant` to compare
 all three on the same inputs. Set `OPENROUTER_API_KEY` before a live run. Each
 selected model gets 12 initial draft requests. Drafts that fail citation validation
 can trigger one targeted repair request; both request types can have transport retries.
@@ -80,6 +80,11 @@ or PDF extraction. Reports retain model IDs, timings, input conditions, and safe
 failure codes. A draft rejection makes the runner report the run as partial,
 and still counts toward the reliability metric. The sample has three role
 families, so there are no pass/fail targets for this pilot.
+
+## Run the Efficiency suite
+
+See the [Efficiency results and run instructions](EFFICIENCY_EVALUATION.md).
+The benchmark uses an approved local dataset. Source resumes are not included.
 
 ## Build a suite
 
