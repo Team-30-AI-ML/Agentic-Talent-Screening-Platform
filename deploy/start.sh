@@ -5,9 +5,18 @@
 set -euo pipefail
 
 PORT="${PORT:-8000}"
+WORKER_CONCURRENCY="${ATS_WORKER_CONCURRENCY:-1}"
 export ATS_WORKFLOW_DB="${ATS_WORKFLOW_DB:-.ats/workflow.sqlite3}"
 export ATS_LOG_DIR="${ATS_LOG_DIR:-.ats/logs}"
 mkdir -p "$(dirname "$ATS_WORKFLOW_DB")" "$ATS_LOG_DIR"
+
+# SQLite serialises short writes, while model calls dominate intake time. A small
+# process pool therefore improves throughput without sharing candidate state.
+# Keep the cap conservative until a database server/queue replaces SQLite.
+if ! [[ "$WORKER_CONCURRENCY" =~ ^[1-8]$ ]]; then
+  echo "error: ATS_WORKER_CONCURRENCY must be an integer from 1 to 8." >&2
+  exit 1
+fi
 
 if [[ -z "${OPENROUTER_API_KEY:-}" ]]; then
   echo "warning: OPENROUTER_API_KEY is not set; the UI loads, but job analysis, intake and scoring will fail." >&2
@@ -26,13 +35,16 @@ if [[ -z "${ATS_WORKFLOW_TOKENS:-}" ]]; then
   echo "  Paste it into the workspace sign-in. It is saved in ${token_file}."
 fi
 
-python -m agentic_talent_screener.workflow.worker &
-worker=$!
+workers=()
+for ((worker_number = 1; worker_number <= WORKER_CONCURRENCY; worker_number++)); do
+  python -m agentic_talent_screener.workflow.worker &
+  workers+=("$!")
+done
 uvicorn --factory deploy.serve:build_app --host 0.0.0.0 --port "$PORT" --proxy-headers --forwarded-allow-ips='*' &
 api=$!
 
-trap 'kill "$worker" "$api" 2>/dev/null || true' EXIT INT TERM
-echo "Talent Screener: http://localhost:${PORT}  (worker pid ${worker}, api pid ${api})"
-wait -n "$worker" "$api"
+trap 'kill "${workers[@]}" "$api" 2>/dev/null || true' EXIT INT TERM
+echo "Talent Screener: http://localhost:${PORT}  (${WORKER_CONCURRENCY} worker process(es), api pid ${api})"
+wait -n "${workers[@]}" "$api"
 echo "a platform process stopped; shutting down" >&2
 exit 1
