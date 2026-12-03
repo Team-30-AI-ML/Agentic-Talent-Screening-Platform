@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "id": "jd-analysis-synthetic",
+  "version": "1",
+  "suite": "jd-analysis",
+  "sources": [
+    {
+      "name": "Project-authored fictional JDs inspired by the role patterns in the three local sample JDs",
+      "license": "Team evaluation use; no source posting text or third-party records"
+    }
+  ],
+  "annotation_version": "synthetic-jd-anchors-v1",
+  "allow_hosted": true,
+  "cases": {
+    "path": "cases.jsonl",
+    "sha256": "321cf496e8f10899c336544ff5bb7577b41055ea3e363db555866596086739b3"
+  },
+  "labels": {
+    "path": "labels.jsonl",
+    "sha256": "174071e7585958a5ad82af5ff5f7c6c987135d234707b17a8fadbfb0d4eb04bc"
+  }
+}

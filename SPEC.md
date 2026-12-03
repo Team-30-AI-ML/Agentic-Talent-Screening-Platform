@@ -162,7 +162,7 @@ Worked examples for two sample JDs: [`docs/examples/requirement-profiles.md`](do
 - Requirements are often hidden in a JD's responsibilities or summary rather than its qualifications list, so the agent reads the whole JD.
 - JD content that shouldn't affect scoring (EEO statements, interview logistics, culture statements, company boilerplate) is marked **not used for scoring** and shown to the reviewer, not silently dropped.
 
-**Current implementation:** `draft_requirement_profile` sends the full JD with line numbers and uses schema-constrained OpenRouter output. The workflow worker requests drafting with reasoning disabled; standalone callers can use the provider default. The model cites inclusive line ranges for JD-derived requirements and non-scoring excerpts. The app rejects invalid ranges and copies valid excerpts from the original text. This checks traceability, not whether the quote supports the interpretation; the reviewer must still check that. Code assigns IDs and initial status, and every output profile is unapproved. PDF-to-text extraction, the HR review workflow, and the O*NET comparison are outside this standalone module.
+**Current implementation:** `draft_requirement_profile` sends the full JD with line numbers and uses schema-constrained OpenRouter output. The workflow worker requests drafting with reasoning disabled; standalone callers can use the provider default. The model cites inclusive line ranges for JD-derived requirements and non-scoring excerpts. For an invalid citation, the app can ask the same model once to repair the affected ranges; the response cannot rewrite requirements or replace valid citations. The app revalidates the draft, rejects it if citations are still invalid, and copies valid excerpts from the original text. This checks traceability, not whether the quote supports the interpretation; the reviewer must still check that. When assembling a model draft, code clears option-level preferences from `all_of` groups without changing requirement priority. Code also assigns IDs and initial status, and every output profile is unapproved. PDF-to-text extraction, the HR review workflow, and the O*NET comparison are outside this standalone module.
 
 #### Requirement fields
 
@@ -255,7 +255,7 @@ Each layer must be measurable on its own.
 
 **Baselines:** plain keyword match and plain embedding match (for ranking), and a naive single-prompt LLM screener (for robustness, per the §2.1 example).
 
-**Framework status:** [`evaluation_v2`](docs/EVALUATION_V2.md) registers all nine evaluation areas and provides shared dataset, execution, metric, and optional judge contracts. The bundled offline ranking example uses a single synthetic pool and preset matcher links. The team still needs to curate the evaluation datasets, define each suite's metrics and targets, and run the benchmarks. The table above describes the evaluation plan.
+**Framework status:** [`evaluation_v2`](docs/EVALUATION_V2.md) registers all nine evaluation areas and provides shared dataset, execution, metric, and optional judge contracts. The bundled offline ranking example uses a single synthetic pool and preset matcher links. The JD-analysis reliability suite compares hosted models on 12 synthetic JDs and measures draft validity and recovery of labelled requirements; the human-labelled benchmark and the O*NET comparison in the table are still planned. The table above describes the evaluation plan.
 
 ## 9. Data
 
