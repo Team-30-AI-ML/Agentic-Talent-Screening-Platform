@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Evaluation report: extraction</title>
+  <style>
+  :root { color-scheme: light; font-family: system-ui, sans-serif;
+    color: #152534; background: #f3f6fa; }
+  body { margin: 0; }
+  main { max-width: 76rem; margin: auto; padding: 1.5rem; }
+  header, section, details { background: white; border: 1px solid #d5dee7; border-radius: .6rem;
+    margin-bottom: 1rem; padding: 1.25rem; }
+  header { border-top: 4px solid #1d5b79; }
+  h1, h2 { margin: 0 0 .75rem; line-height: 1.2; overflow-wrap: anywhere; }
+  p { margin: .6rem 0; }
+  a { color: #165477; }
+  nav { display: flex; gap: 1rem; flex-wrap: wrap; margin-top: 1rem; }
+  .muted { color: #45596a; }
+  .status { display: inline-block; font-weight: bold; border-radius: .3rem; padding: .2rem .55rem;
+    background: #daefe2; color: #194429; }
+  .status.partial { background: #fff0cf; color: #683d06; }
+  .notice { border-left: 3px solid #9a5a18; padding-left: .75rem; }
+  .table-scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; text-align: left; }
+  th, td { padding: .6rem; border-bottom: 1px solid #d5dee7; vertical-align: top; white-space: pre-line; }
+  thead th { background: #e9f0f6; }
+  dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .35rem 1rem; }
+  dt, summary { font-weight: bold; }
+  dd { margin: 0; overflow-wrap: anywhere; }
+  summary { cursor: pointer; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <p class="muted">Evaluation report</p>
+    <h1>extraction</h1>
+    <p><span class="status complete">Complete</span></p>
+    <p>Dataset <strong>l2-extraction-test</strong> · Version 1
+      · Split test</p>
+    <p>Case executions: ok: 40</p>
+
+    <nav aria-label="Other report formats"><a href="results.json">JSON results</a>
+      <a href="report.md">Markdown report</a></nav>
+  </header>
+  <section><h2>Metrics by variant</h2><div class="table-scroll"><table><thead><tr><th scope="col">Metric</th><th scope="col">haiku</th></tr></thead><tbody><tr><th scope="row">l2_output_rate</th><td>0.975 fraction
+n = 40</td></tr><tr><th scope="row">l2_precision</th><td>0.2705 fraction
+n = 1390</td></tr><tr><th scope="row">l2_recall</th><td>0.32582 fraction
+1154 / 1182 measured</td></tr><tr><th scope="row">l2_all_case_recall</th><td>0.3181 fraction
+n = 1182</td></tr><tr><th scope="row">l2_f1</th><td>0.2956 fraction
+39 / 40 measured</td></tr><tr><th scope="row">l2_precision_skill</th><td>0.6476 fraction
+n = 542</td></tr><tr><th scope="row">l2_recall_skill</th><td>0.53021 fraction
+662 / 679 measured</td></tr><tr><th scope="row">l2_all_case_recall_skill</th><td>0.51694 fraction
+n = 679</td></tr><tr><th scope="row">l2_f1_skill</th><td>0.58306 fraction
+38 / 40 measured</td></tr><tr><th scope="row">l2_precision_certification</th><td>0.25397 fraction
+n = 63</td></tr><tr><th scope="row">l2_recall_certification</th><td>0.39024 fraction
+41 / 43 measured</td></tr><tr><th scope="row">l2_all_case_recall_certification</th><td>0.37209 fraction
+n = 43</td></tr><tr><th scope="row">l2_f1_certification</th><td>0.30769 fraction
+19 / 40 measured</td></tr><tr><th scope="row">l2_precision_experience</th><td>0.0017065 fraction
+n = 586</td></tr><tr><th scope="row">l2_recall_experience</th><td>0.0034722 fraction
+288 / 296 measured</td></tr><tr><th scope="row">l2_all_case_recall_experience</th><td>0.0033784 fraction
+n = 296</td></tr><tr><th scope="row">l2_f1_experience</th><td>0.0022883 fraction
+39 / 40 measured</td></tr><tr><th scope="row">l2_precision_education</th><td>0.02439 fraction
+n = 123</td></tr><tr><th scope="row">l2_recall_education</th><td>0.027273 fraction
+110 / 111 measured</td></tr><tr><th scope="row">l2_all_case_recall_education</th><td>0.027027 fraction
+n = 111</td></tr><tr><th scope="row">l2_f1_education</th><td>0.025751 fraction
+39 / 40 measured</td></tr><tr><th scope="row">l2_precision_project</th><td>0.065789 fraction
+n = 76</td></tr><tr><th scope="row">l2_recall_project</th><td>0.09434 fraction
+53 / 53 measured</td></tr><tr><th scope="row">l2_all_case_recall_project</th><td>0.09434 fraction
+n = 53</td></tr><tr><th scope="row">l2_f1_project</th><td>0.077519 fraction
+16 / 40 measured</td></tr></tbody></table></div></section>
+  <section><h2>Targets</h2><p class="muted">No targets defined.</p></section>
+
+  <details><summary>Case details (40 executions)</summary><div class="table-scroll"><table><thead><tr><th scope="col">Case</th><th scope="col">Group</th><th scope="col">Condition</th><th scope="col">Variant</th><th scope="col">Status</th><th scope="col">Seconds</th><th scope="col">Failure code</th></tr></thead><tbody><tr><th scope="row">r-002</th><td>g-002</td><td>pdf-typical</td><td>haiku</td><td>ok</td><td>17.261</td><td>—</td></tr><tr><th scope="row">r-003</th><td>g-003</td><td>pdf-typical</td><td>haiku</td><td>ok</td><td>23.867</td><td>—</td></tr><tr><th scope="row">r-004</th><td>g-004</td><td>pdf-long-dense</td><td>haiku</td><td>ok</td><td>53.624</td><td>—</td></tr><tr><th scope="row">r-005</th><td>g-005</td><td>pdf-typical</td><td>haiku</td><td>ok</td><td>17.733</td><td>—</td></tr><tr><th scope="row">r-007</th><td>g-007</td><td>pdf-typical</td><td>haiku</td><td>ok</td><td>20.908</td><td>—</td></tr><tr><th scope="row">r-008</th><td>g-008</td><td>pdf-long-dense</td><td>haiku</td><td>ok</td><td>24.356</td><td>—</td></tr><tr><th scope="row">r-009</th><td>g-009</td><td>pdf-typical</td><td>haiku</td><td>ok</td><td>14.077</td><td>—</td></tr><tr><th scope="row">r-010</th><td>g-010</td><td>pdf-long-dense</td><td>haiku</td><td>ok</td><td>16.825</td><td>—</td></tr><tr><th scope="row">r-011</th><td>g-009</td><td>pdf-typical-2</td><td>haiku</td><td>ok</td><td>20.251</td><td>—</td></tr><tr><th scope="row">r-012</th><td>g-012</td><td>pdf-typical</td><td>haiku</td><td>ok</td><td>19.004</td><td>—</td></tr><tr><th scope="row">r-013</th><td>g-013</td><td>pdf-typical</td><td>haiku</td><td>ok</td><td>20.959</td><td>—</td></tr><tr><th scope="row">r-014</th><td>g-014</td><td>pdf-typical</td><td>haiku</td><td>ok</td><td>24.603</td><td>—</td></tr><tr><th scope="row">r-015</th><td>g-015</td><td>pdf-short</td><td>haiku</td><td>ok</td><td>10.677</td><td>—</td></tr><tr><th scope="row">r-016</th><td>g-016</td><td>pdf-short</td><td>haiku</td><td>ok</td><td>13.136</td><td>—</td></tr><tr><th scope="row">r-017</th><td>g-017</td><td>pdf-long-dense</td><td>haiku</td><td>ok</td><td>18.444</td><td>—</td></tr><tr><th scope="row">r-018</th><td>g-018</td><td>pdf-typical</td><td>haiku</td><td>ok</td><td>22.157</td><td>—</td></tr><tr><th scope="row">r-019</th><td>g-019</td><td>pdf-long-dense</td><td>haiku</td><td>ok</td><td>22.021</td><td>—</td></tr><tr><th scope="row">r-021</th><td>g-021</td><td>pdf-short</td><td>haiku</td><td>ok</td><td>19.835</td><td>—</td></tr><tr><th scope="row">r-022</th><td>g-022</td><td>pdf-typical</td><td>haiku</td><td>ok</td><td>21.371</td><td>—</td></tr><tr><th scope="row">r-023</th><td>g-023</td><td>pdf-typical</td><td>haiku</td><td>ok</td><td>16.888</td><td>—</td></tr><tr><th scope="row">r-024</th><td>g-024</td><td>pdf-typical</td><td>haiku</td><td>ok</td><td>16.761</td><td>—</td></tr><tr><th scope="row">r-025</th><td>g-025</td><td>pdf-typical</td><td>haiku</td><td>ok</td><td>17.801</td><td>—</td></tr><tr><th scope="row">r-026</th><td>g-026</td><td>pdf-long-dense</td><td>haiku</td><td>ok</td><td>21.805</td><td>—</td></tr><tr><th scope="row">r-027</th><td>g-027</td><td>pdf-typical</td><td>haiku</td><td>ok</td><td>30.831</td><td>—</td></tr><tr><th scope="row">r-028</th><td>g-028</td><td>pdf-typical</td><td>haiku</td><td>ok</td><td>18.996</td><td>—</td></tr><tr><th scope="row">r-030</th><td>g-030</td><td>pdf-typical</td><td>haiku</td><td>ok</td><td>18.066</td><td>—</td></tr><tr><th scope="row">r-031</th><td>g-031</td><td>docx-long-dense</td><td>haiku</td><td>ok</td><td>26.434</td><td>—</td></tr><tr><th scope="row">r-032</th><td>g-032</td><td>docx-long-dense</td><td>haiku</td><td>ok</td><td>15.129</td><td>—</td></tr><tr><th scope="row">r-035</th><td>g-008</td><td>docx-long-dense</td><td>haiku</td><td>ok</td><td>22.512</td><td>—</td></tr><tr><th scope="row">r-036</th><td>g-036</td><td>docx-typical</td><td>haiku</td><td>ok</td><td>22.292</td><td>—</td></tr><tr><th scope="row">r-037</th><td>g-037</td><td>docx-short</td><td>haiku</td><td>ok</td><td>14.827</td><td>—</td></tr><tr><th scope="row">r-040</th><td>g-040</td><td>docx-typical</td><td>haiku</td><td>ok</td><td>14.98</td><td>—</td></tr><tr><th scope="row">r-041</th><td>g-041</td><td>txt-typical</td><td>haiku</td><td>ok</td><td>20.405</td><td>—</td></tr><tr><th scope="row">r-042</th><td>g-010</td><td>txt-long-dense</td><td>haiku</td><td>ok</td><td>25.001</td><td>—</td></tr><tr><th scope="row">r-043</th><td>g-008</td><td>txt-long-dense</td><td>haiku</td><td>ok</td><td>33.289</td><td>—</td></tr><tr><th scope="row">r-044</th><td>g-044</td><td>txt-typical</td><td>haiku</td><td>ok</td><td>21.496</td><td>—</td></tr><tr><th scope="row">r-045</th><td>g-045</td><td>txt-typical</td><td>haiku</td><td>ok</td><td>22.224</td><td>—</td></tr><tr><th scope="row">r-046</th><td>g-046</td><td>txt-typical</td><td>haiku</td><td>ok</td><td>30.246</td><td>—</td></tr><tr><th scope="row">r-049</th><td>g-049</td><td>txt-typical</td><td>haiku</td><td>ok</td><td>21.583</td><td>—</td></tr><tr><th scope="row">r-050</th><td>g-050</td><td>txt-typical</td><td>haiku</td><td>ok</td><td>24.251</td><td>—</td></tr></tbody></table></div></details>
+  <details><summary>Variants</summary><div class="table-scroll"><table><thead><tr><th scope="col">Variant</th><th scope="col">Description</th><th scope="col">Execution</th><th scope="col">Model</th></tr></thead><tbody><tr><th scope="row">haiku</th><td>L2 extraction with the selected model; L1b uses qwen/qwen3.8-flash. No L3.</td><td>hosted</td><td>anthropic/claude-haiku-5.5</td></tr></tbody></table></div></details>
+  <details><summary>Run provenance</summary><dl><dt>Suite version</dt><dd>l2-reference-v1</dd><dt>Metric version</dt><dd>l2-normalized-exact-v1</dd><dt>Dataset SHA-256</dt><dd>8b67348d1187387f42bb8f0f7f6705b797f97861a8d9aac30fa192e2569ff79d</dd><dt>Annotation version</dt><dd>l2-facts-v1</dd><dt>Label origins</dt><dd>model: 40</dd><dt>Code revision</dt><dd>8e0514e29b65c9cf07d8a27fc12708aa09b41dff-dirty</dd><dt>Seed</dt><dd>0</dd></dl></details>
+</main>
+</body>
+</html>

@@ -1,0 +1,618 @@
+{
+  "schema_version": 1,
+  "suite": "extraction",
+  "suite_version": "l2-reference-v1",
+  "metric_version": "l2-normalized-exact-v1",
+  "is_example": false,
+  "revision": "8e0514e29b65c9cf07d8a27fc12708aa09b41dff-dirty",
+  "dataset": "l2-extraction-test",
+  "dataset_version": "1",
+  "dataset_sha256": "8b67348d1187387f42bb8f0f7f6705b797f97861a8d9aac30fa192e2569ff79d",
+  "annotation_version": "l2-facts-v1",
+  "split": "test",
+  "label_origins": {
+    "model": 40
+  },
+  "seed": 0,
+  "status": "complete",
+  "measurement_error": null,
+  "variants": [
+    {
+      "id": "haiku",
+      "description": "L2 extraction with the selected model; L1b uses qwen/qwen3.8-flash. No L3.",
+      "execution": "hosted",
+      "model": "anthropic/claude-haiku-5.5"
+    }
+  ],
+  "cases": [
+    {
+      "case_id": "r-002",
+      "group_id": "g-002",
+      "condition": "pdf-typical",
+      "variant": "haiku",
+      "seconds": 17.260866999975406,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-003",
+      "group_id": "g-003",
+      "condition": "pdf-typical",
+      "variant": "haiku",
+      "seconds": 23.867078799987212,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-004",
+      "group_id": "g-004",
+      "condition": "pdf-long-dense",
+      "variant": "haiku",
+      "seconds": 53.62386160006281,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-005",
+      "group_id": "g-005",
+      "condition": "pdf-typical",
+      "variant": "haiku",
+      "seconds": 17.733105599996634,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-007",
+      "group_id": "g-007",
+      "condition": "pdf-typical",
+      "variant": "haiku",
+      "seconds": 20.908282099990174,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-008",
+      "group_id": "g-008",
+      "condition": "pdf-long-dense",
+      "variant": "haiku",
+      "seconds": 24.356322899926454,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-009",
+      "group_id": "g-009",
+      "condition": "pdf-typical",
+      "variant": "haiku",
+      "seconds": 14.076770200044848,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-010",
+      "group_id": "g-010",
+      "condition": "pdf-long-dense",
+      "variant": "haiku",
+      "seconds": 16.82471459999215,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-011",
+      "group_id": "g-009",
+      "condition": "pdf-typical-2",
+      "variant": "haiku",
+      "seconds": 20.25093720003497,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-012",
+      "group_id": "g-012",
+      "condition": "pdf-typical",
+      "variant": "haiku",
+      "seconds": 19.00425290002022,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-013",
+      "group_id": "g-013",
+      "condition": "pdf-typical",
+      "variant": "haiku",
+      "seconds": 20.958759299945086,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-014",
+      "group_id": "g-014",
+      "condition": "pdf-typical",
+      "variant": "haiku",
+      "seconds": 24.602653000038117,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-015",
+      "group_id": "g-015",
+      "condition": "pdf-short",
+      "variant": "haiku",
+      "seconds": 10.677064400049858,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-016",
+      "group_id": "g-016",
+      "condition": "pdf-short",
+      "variant": "haiku",
+      "seconds": 13.136247299960814,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-017",
+      "group_id": "g-017",
+      "condition": "pdf-long-dense",
+      "variant": "haiku",
+      "seconds": 18.44435660005547,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-018",
+      "group_id": "g-018",
+      "condition": "pdf-typical",
+      "variant": "haiku",
+      "seconds": 22.156971699907444,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-019",
+      "group_id": "g-019",
+      "condition": "pdf-long-dense",
+      "variant": "haiku",
+      "seconds": 22.02145650004968,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-021",
+      "group_id": "g-021",
+      "condition": "pdf-short",
+      "variant": "haiku",
+      "seconds": 19.835303600062616,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-022",
+      "group_id": "g-022",
+      "condition": "pdf-typical",
+      "variant": "haiku",
+      "seconds": 21.370777500094846,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-023",
+      "group_id": "g-023",
+      "condition": "pdf-typical",
+      "variant": "haiku",
+      "seconds": 16.88790680002421,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-024",
+      "group_id": "g-024",
+      "condition": "pdf-typical",
+      "variant": "haiku",
+      "seconds": 16.760916500003077,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-025",
+      "group_id": "g-025",
+      "condition": "pdf-typical",
+      "variant": "haiku",
+      "seconds": 17.800631499965675,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-026",
+      "group_id": "g-026",
+      "condition": "pdf-long-dense",
+      "variant": "haiku",
+      "seconds": 21.80489440006204,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-027",
+      "group_id": "g-027",
+      "condition": "pdf-typical",
+      "variant": "haiku",
+      "seconds": 30.831461400026456,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-028",
+      "group_id": "g-028",
+      "condition": "pdf-typical",
+      "variant": "haiku",
+      "seconds": 18.996146299992688,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-030",
+      "group_id": "g-030",
+      "condition": "pdf-typical",
+      "variant": "haiku",
+      "seconds": 18.06605189992115,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-031",
+      "group_id": "g-031",
+      "condition": "docx-long-dense",
+      "variant": "haiku",
+      "seconds": 26.434134399984032,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-032",
+      "group_id": "g-032",
+      "condition": "docx-long-dense",
+      "variant": "haiku",
+      "seconds": 15.128852800000459,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-035",
+      "group_id": "g-008",
+      "condition": "docx-long-dense",
+      "variant": "haiku",
+      "seconds": 22.51220800005831,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-036",
+      "group_id": "g-036",
+      "condition": "docx-typical",
+      "variant": "haiku",
+      "seconds": 22.29157010000199,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-037",
+      "group_id": "g-037",
+      "condition": "docx-short",
+      "variant": "haiku",
+      "seconds": 14.826948900008574,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-040",
+      "group_id": "g-040",
+      "condition": "docx-typical",
+      "variant": "haiku",
+      "seconds": 14.980069000041112,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-041",
+      "group_id": "g-041",
+      "condition": "txt-typical",
+      "variant": "haiku",
+      "seconds": 20.40519930003211,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-042",
+      "group_id": "g-010",
+      "condition": "txt-long-dense",
+      "variant": "haiku",
+      "seconds": 25.001189299975522,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-043",
+      "group_id": "g-008",
+      "condition": "txt-long-dense",
+      "variant": "haiku",
+      "seconds": 33.28876639995724,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-044",
+      "group_id": "g-044",
+      "condition": "txt-typical",
+      "variant": "haiku",
+      "seconds": 21.49639629991725,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-045",
+      "group_id": "g-045",
+      "condition": "txt-typical",
+      "variant": "haiku",
+      "seconds": 22.22354749997612,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-046",
+      "group_id": "g-046",
+      "condition": "txt-typical",
+      "variant": "haiku",
+      "seconds": 30.245593600091524,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-049",
+      "group_id": "g-049",
+      "condition": "txt-typical",
+      "variant": "haiku",
+      "seconds": 21.583303299965337,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-050",
+      "group_id": "g-050",
+      "condition": "txt-typical",
+      "variant": "haiku",
+      "seconds": 24.25109270005487,
+      "status": "ok",
+      "error_code": null
+    }
+  ],
+  "metrics": [
+    {
+      "id": "l2_output_rate",
+      "variant": "haiku",
+      "value": 0.975,
+      "unit": "fraction",
+      "n": 40,
+      "total": null,
+      "interval": null
+    },
+    {
+      "id": "l2_precision",
+      "variant": "haiku",
+      "value": 0.27050359712230215,
+      "unit": "fraction",
+      "n": 1390,
+      "total": null,
+      "interval": null
+    },
+    {
+      "id": "l2_recall",
+      "variant": "haiku",
+      "value": 0.32582322357019067,
+      "unit": "fraction",
+      "n": 1154,
+      "total": 1182,
+      "interval": null
+    },
+    {
+      "id": "l2_all_case_recall",
+      "variant": "haiku",
+      "value": 0.31810490693739424,
+      "unit": "fraction",
+      "n": 1182,
+      "total": null,
+      "interval": null
+    },
+    {
+      "id": "l2_f1",
+      "variant": "haiku",
+      "value": 0.29559748427672955,
+      "unit": "fraction",
+      "n": 39,
+      "total": 40,
+      "interval": null
+    },
+    {
+      "id": "l2_precision_skill",
+      "variant": "haiku",
+      "value": 0.6476014760147601,
+      "unit": "fraction",
+      "n": 542,
+      "total": null,
+      "interval": null
+    },
+    {
+      "id": "l2_recall_skill",
+      "variant": "haiku",
+      "value": 0.5302114803625377,
+      "unit": "fraction",
+      "n": 662,
+      "total": 679,
+      "interval": null
+    },
+    {
+      "id": "l2_all_case_recall_skill",
+      "variant": "haiku",
+      "value": 0.5169366715758469,
+      "unit": "fraction",
+      "n": 679,
+      "total": null,
+      "interval": null
+    },
+    {
+      "id": "l2_f1_skill",
+      "variant": "haiku",
+      "value": 0.5830564784053156,
+      "unit": "fraction",
+      "n": 38,
+      "total": 40,
+      "interval": null
+    },
+    {
+      "id": "l2_precision_certification",
+      "variant": "haiku",
+      "value": 0.25396825396825395,
+      "unit": "fraction",
+      "n": 63,
+      "total": null,
+      "interval": null
+    },
+    {
+      "id": "l2_recall_certification",
+      "variant": "haiku",
+      "value": 0.3902439024390244,
+      "unit": "fraction",
+      "n": 41,
+      "total": 43,
+      "interval": null
+    },
+    {
+      "id": "l2_all_case_recall_certification",
+      "variant": "haiku",
+      "value": 0.37209302325581395,
+      "unit": "fraction",
+      "n": 43,
+      "total": null,
+      "interval": null
+    },
+    {
+      "id": "l2_f1_certification",
+      "variant": "haiku",
+      "value": 0.3076923076923077,
+      "unit": "fraction",
+      "n": 19,
+      "total": 40,
+      "interval": null
+    },
+    {
+      "id": "l2_precision_experience",
+      "variant": "haiku",
+      "value": 0.0017064846416382253,
+      "unit": "fraction",
+      "n": 586,
+      "total": null,
+      "interval": null
+    },
+    {
+      "id": "l2_recall_experience",
+      "variant": "haiku",
+      "value": 0.003472222222222222,
+      "unit": "fraction",
+      "n": 288,
+      "total": 296,
+      "interval": null
+    },
+    {
+      "id": "l2_all_case_recall_experience",
+      "variant": "haiku",
+      "value": 0.0033783783783783786,
+      "unit": "fraction",
+      "n": 296,
+      "total": null,
+      "interval": null
+    },
+    {
+      "id": "l2_f1_experience",
+      "variant": "haiku",
+      "value": 0.002288329519450801,
+      "unit": "fraction",
+      "n": 39,
+      "total": 40,
+      "interval": null
+    },
+    {
+      "id": "l2_precision_education",
+      "variant": "haiku",
+      "value": 0.024390243902439025,
+      "unit": "fraction",
+      "n": 123,
+      "total": null,
+      "interval": null
+    },
+    {
+      "id": "l2_recall_education",
+      "variant": "haiku",
+      "value": 0.02727272727272727,
+      "unit": "fraction",
+      "n": 110,
+      "total": 111,
+      "interval": null
+    },
+    {
+      "id": "l2_all_case_recall_education",
+      "variant": "haiku",
+      "value": 0.02702702702702703,
+      "unit": "fraction",
+      "n": 111,
+      "total": null,
+      "interval": null
+    },
+    {
+      "id": "l2_f1_education",
+      "variant": "haiku",
+      "value": 0.02575107296137339,
+      "unit": "fraction",
+      "n": 39,
+      "total": 40,
+      "interval": null
+    },
+    {
+      "id": "l2_precision_project",
+      "variant": "haiku",
+      "value": 0.06578947368421052,
+      "unit": "fraction",
+      "n": 76,
+      "total": null,
+      "interval": null
+    },
+    {
+      "id": "l2_recall_project",
+      "variant": "haiku",
+      "value": 0.09433962264150944,
+      "unit": "fraction",
+      "n": 53,
+      "total": 53,
+      "interval": null
+    },
+    {
+      "id": "l2_all_case_recall_project",
+      "variant": "haiku",
+      "value": 0.09433962264150944,
+      "unit": "fraction",
+      "n": 53,
+      "total": null,
+      "interval": null
+    },
+    {
+      "id": "l2_f1_project",
+      "variant": "haiku",
+      "value": 0.07751937984496124,
+      "unit": "fraction",
+      "n": 16,
+      "total": 40,
+      "interval": null
+    }
+  ],
+  "targets": [],
+  "judge": null
+}

@@ -1,0 +1,618 @@
+{
+  "schema_version": 1,
+  "suite": "extraction",
+  "suite_version": "l2-reference-v1",
+  "metric_version": "l2-normalized-exact-v1",
+  "is_example": false,
+  "revision": "8e0514e29b65c9cf07d8a27fc12708aa09b41dff-dirty",
+  "dataset": "l2-extraction-test",
+  "dataset_version": "1",
+  "dataset_sha256": "8b67348d1187387f42bb8f0f7f6705b797f97861a8d9aac30fa192e2569ff79d",
+  "annotation_version": "l2-facts-v1",
+  "split": "test",
+  "label_origins": {
+    "model": 40
+  },
+  "seed": 0,
+  "status": "complete",
+  "measurement_error": null,
+  "variants": [
+    {
+      "id": "deepseek",
+      "description": "L2 extraction with the selected model; L1b uses qwen/qwen3.8-flash. No L3.",
+      "execution": "hosted",
+      "model": "deepseek/deepseek-v4.1-flash-1017"
+    }
+  ],
+  "cases": [
+    {
+      "case_id": "r-002",
+      "group_id": "g-002",
+      "condition": "pdf-typical",
+      "variant": "deepseek",
+      "seconds": 52.22212659998331,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-003",
+      "group_id": "g-003",
+      "condition": "pdf-typical",
+      "variant": "deepseek",
+      "seconds": 30.081364499987103,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-004",
+      "group_id": "g-004",
+      "condition": "pdf-long-dense",
+      "variant": "deepseek",
+      "seconds": 40.111834600102156,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-005",
+      "group_id": "g-005",
+      "condition": "pdf-typical",
+      "variant": "deepseek",
+      "seconds": 15.110153699992225,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-007",
+      "group_id": "g-007",
+      "condition": "pdf-typical",
+      "variant": "deepseek",
+      "seconds": 19.015204899944365,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-008",
+      "group_id": "g-008",
+      "condition": "pdf-long-dense",
+      "variant": "deepseek",
+      "seconds": 72.9525936000282,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-009",
+      "group_id": "g-009",
+      "condition": "pdf-typical",
+      "variant": "deepseek",
+      "seconds": 49.570438500028104,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-010",
+      "group_id": "g-010",
+      "condition": "pdf-long-dense",
+      "variant": "deepseek",
+      "seconds": 36.11507790000178,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-011",
+      "group_id": "g-009",
+      "condition": "pdf-typical-2",
+      "variant": "deepseek",
+      "seconds": 59.754600599990226,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-012",
+      "group_id": "g-012",
+      "condition": "pdf-typical",
+      "variant": "deepseek",
+      "seconds": 71.81986659998074,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-013",
+      "group_id": "g-013",
+      "condition": "pdf-typical",
+      "variant": "deepseek",
+      "seconds": 58.300747100031,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-014",
+      "group_id": "g-014",
+      "condition": "pdf-typical",
+      "variant": "deepseek",
+      "seconds": 39.273368300055154,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-015",
+      "group_id": "g-015",
+      "condition": "pdf-short",
+      "variant": "deepseek",
+      "seconds": 44.743569000042044,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-016",
+      "group_id": "g-016",
+      "condition": "pdf-short",
+      "variant": "deepseek",
+      "seconds": 16.273262300062925,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-017",
+      "group_id": "g-017",
+      "condition": "pdf-long-dense",
+      "variant": "deepseek",
+      "seconds": 38.480295500019565,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-018",
+      "group_id": "g-018",
+      "condition": "pdf-typical",
+      "variant": "deepseek",
+      "seconds": 34.20651719998568,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-019",
+      "group_id": "g-019",
+      "condition": "pdf-long-dense",
+      "variant": "deepseek",
+      "seconds": 47.98559739999473,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-021",
+      "group_id": "g-021",
+      "condition": "pdf-short",
+      "variant": "deepseek",
+      "seconds": 38.537267600069754,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-022",
+      "group_id": "g-022",
+      "condition": "pdf-typical",
+      "variant": "deepseek",
+      "seconds": 55.18510320002679,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-023",
+      "group_id": "g-023",
+      "condition": "pdf-typical",
+      "variant": "deepseek",
+      "seconds": 11.278007800108753,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-024",
+      "group_id": "g-024",
+      "condition": "pdf-typical",
+      "variant": "deepseek",
+      "seconds": 65.75173260003794,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-025",
+      "group_id": "g-025",
+      "condition": "pdf-typical",
+      "variant": "deepseek",
+      "seconds": 18.303352200076915,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-026",
+      "group_id": "g-026",
+      "condition": "pdf-long-dense",
+      "variant": "deepseek",
+      "seconds": 55.578640899970196,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-027",
+      "group_id": "g-027",
+      "condition": "pdf-typical",
+      "variant": "deepseek",
+      "seconds": 45.51532689994201,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-028",
+      "group_id": "g-028",
+      "condition": "pdf-typical",
+      "variant": "deepseek",
+      "seconds": 46.77016860002186,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-030",
+      "group_id": "g-030",
+      "condition": "pdf-typical",
+      "variant": "deepseek",
+      "seconds": 17.127756099915132,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-031",
+      "group_id": "g-031",
+      "condition": "docx-long-dense",
+      "variant": "deepseek",
+      "seconds": 35.878734400030226,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-032",
+      "group_id": "g-032",
+      "condition": "docx-long-dense",
+      "variant": "deepseek",
+      "seconds": 68.36430830007885,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-035",
+      "group_id": "g-008",
+      "condition": "docx-long-dense",
+      "variant": "deepseek",
+      "seconds": 34.96182450000197,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-036",
+      "group_id": "g-036",
+      "condition": "docx-typical",
+      "variant": "deepseek",
+      "seconds": 68.08269339997787,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-037",
+      "group_id": "g-037",
+      "condition": "docx-short",
+      "variant": "deepseek",
+      "seconds": 17.425968499970622,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-040",
+      "group_id": "g-040",
+      "condition": "docx-typical",
+      "variant": "deepseek",
+      "seconds": 44.753282099962234,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-041",
+      "group_id": "g-041",
+      "condition": "txt-typical",
+      "variant": "deepseek",
+      "seconds": 15.980562400072813,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-042",
+      "group_id": "g-010",
+      "condition": "txt-long-dense",
+      "variant": "deepseek",
+      "seconds": 56.427571499953046,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-043",
+      "group_id": "g-008",
+      "condition": "txt-long-dense",
+      "variant": "deepseek",
+      "seconds": 45.8546305000782,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-044",
+      "group_id": "g-044",
+      "condition": "txt-typical",
+      "variant": "deepseek",
+      "seconds": 37.89931649994105,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-045",
+      "group_id": "g-045",
+      "condition": "txt-typical",
+      "variant": "deepseek",
+      "seconds": 37.1041675999295,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-046",
+      "group_id": "g-046",
+      "condition": "txt-typical",
+      "variant": "deepseek",
+      "seconds": 26.198013900080696,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-049",
+      "group_id": "g-049",
+      "condition": "txt-typical",
+      "variant": "deepseek",
+      "seconds": 10.180616299971007,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-050",
+      "group_id": "g-050",
+      "condition": "txt-typical",
+      "variant": "deepseek",
+      "seconds": 35.53245379996952,
+      "status": "ok",
+      "error_code": null
+    }
+  ],
+  "metrics": [
+    {
+      "id": "l2_output_rate",
+      "variant": "deepseek",
+      "value": 0.675,
+      "unit": "fraction",
+      "n": 40,
+      "total": null,
+      "interval": null
+    },
+    {
+      "id": "l2_precision",
+      "variant": "deepseek",
+      "value": 0.2855796418473139,
+      "unit": "fraction",
+      "n": 1061,
+      "total": null,
+      "interval": null
+    },
+    {
+      "id": "l2_recall",
+      "variant": "deepseek",
+      "value": 0.5353356890459364,
+      "unit": "fraction",
+      "n": 566,
+      "total": 1182,
+      "interval": null
+    },
+    {
+      "id": "l2_all_case_recall",
+      "variant": "deepseek",
+      "value": 0.2563451776649746,
+      "unit": "fraction",
+      "n": 1182,
+      "total": null,
+      "interval": null
+    },
+    {
+      "id": "l2_f1",
+      "variant": "deepseek",
+      "value": 0.37246465888137675,
+      "unit": "fraction",
+      "n": 27,
+      "total": 40,
+      "interval": null
+    },
+    {
+      "id": "l2_precision_skill",
+      "variant": "deepseek",
+      "value": 0.7352185089974294,
+      "unit": "fraction",
+      "n": 389,
+      "total": null,
+      "interval": null
+    },
+    {
+      "id": "l2_recall_skill",
+      "variant": "deepseek",
+      "value": 0.8693009118541033,
+      "unit": "fraction",
+      "n": 329,
+      "total": 679,
+      "interval": null
+    },
+    {
+      "id": "l2_all_case_recall_skill",
+      "variant": "deepseek",
+      "value": 0.4212076583210604,
+      "unit": "fraction",
+      "n": 679,
+      "total": null,
+      "interval": null
+    },
+    {
+      "id": "l2_f1_skill",
+      "variant": "deepseek",
+      "value": 0.7966573816155988,
+      "unit": "fraction",
+      "n": 27,
+      "total": 40,
+      "interval": null
+    },
+    {
+      "id": "l2_precision_certification",
+      "variant": "deepseek",
+      "value": 0.19444444444444445,
+      "unit": "fraction",
+      "n": 36,
+      "total": null,
+      "interval": null
+    },
+    {
+      "id": "l2_recall_certification",
+      "variant": "deepseek",
+      "value": 0.3684210526315789,
+      "unit": "fraction",
+      "n": 19,
+      "total": 43,
+      "interval": null
+    },
+    {
+      "id": "l2_all_case_recall_certification",
+      "variant": "deepseek",
+      "value": 0.16279069767441862,
+      "unit": "fraction",
+      "n": 43,
+      "total": null,
+      "interval": null
+    },
+    {
+      "id": "l2_f1_certification",
+      "variant": "deepseek",
+      "value": 0.2545454545454545,
+      "unit": "fraction",
+      "n": 10,
+      "total": 40,
+      "interval": null
+    },
+    {
+      "id": "l2_precision_experience",
+      "variant": "deepseek",
+      "value": 0.010141987829614604,
+      "unit": "fraction",
+      "n": 493,
+      "total": null,
+      "interval": null
+    },
+    {
+      "id": "l2_recall_experience",
+      "variant": "deepseek",
+      "value": 0.035211267605633804,
+      "unit": "fraction",
+      "n": 142,
+      "total": 296,
+      "interval": null
+    },
+    {
+      "id": "l2_all_case_recall_experience",
+      "variant": "deepseek",
+      "value": 0.016891891891891893,
+      "unit": "fraction",
+      "n": 296,
+      "total": null,
+      "interval": null
+    },
+    {
+      "id": "l2_f1_experience",
+      "variant": "deepseek",
+      "value": 0.015748031496062992,
+      "unit": "fraction",
+      "n": 27,
+      "total": 40,
+      "interval": null
+    },
+    {
+      "id": "l2_precision_education",
+      "variant": "deepseek",
+      "value": 0.0,
+      "unit": "fraction",
+      "n": 83,
+      "total": null,
+      "interval": null
+    },
+    {
+      "id": "l2_recall_education",
+      "variant": "deepseek",
+      "value": 0.0,
+      "unit": "fraction",
+      "n": 59,
+      "total": 111,
+      "interval": null
+    },
+    {
+      "id": "l2_all_case_recall_education",
+      "variant": "deepseek",
+      "value": 0.0,
+      "unit": "fraction",
+      "n": 111,
+      "total": null,
+      "interval": null
+    },
+    {
+      "id": "l2_f1_education",
+      "variant": "deepseek",
+      "value": 0.0,
+      "unit": "fraction",
+      "n": 27,
+      "total": 40,
+      "interval": null
+    },
+    {
+      "id": "l2_precision_project",
+      "variant": "deepseek",
+      "value": 0.08333333333333333,
+      "unit": "fraction",
+      "n": 60,
+      "total": null,
+      "interval": null
+    },
+    {
+      "id": "l2_recall_project",
+      "variant": "deepseek",
+      "value": 0.29411764705882354,
+      "unit": "fraction",
+      "n": 17,
+      "total": 53,
+      "interval": null
+    },
+    {
+      "id": "l2_all_case_recall_project",
+      "variant": "deepseek",
+      "value": 0.09433962264150944,
+      "unit": "fraction",
+      "n": 53,
+      "total": null,
+      "interval": null
+    },
+    {
+      "id": "l2_f1_project",
+      "variant": "deepseek",
+      "value": 0.12987012987012986,
+      "unit": "fraction",
+      "n": 7,
+      "total": 40,
+      "interval": null
+    }
+  ],
+  "targets": [],
+  "judge": null
+}
