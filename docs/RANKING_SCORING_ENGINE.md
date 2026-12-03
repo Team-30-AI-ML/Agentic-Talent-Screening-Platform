@@ -18,7 +18,7 @@ How the pure, deterministic score-based ranking engine works.
 | `VerifiedProfile` | L3-verified facts: `fact_id`, `kind`, `statement`, `evidence_level` (E0–E4), and `spans` with the visible quote + location. |
 | `RequirementProfile` | Human-approved, active requirements: `weight`, `priority` (M/P), `combine`, `min_evidence`, options/substitutes. |
 | `CandidateMatches` | Matching Agent links: `option_id`, `fact_id`, `relation` (equivalent/adjacent), `similarity` (0–1). |
-| `ScoringConfig` | Frozen, versioned config (`config_version = "scoring-v0.5"`). |
+| `ScoringConfig` | Frozen, versioned config (`config_version = "scoring-v0.6"`). |
 
 ## Step 0 — trust checks
 

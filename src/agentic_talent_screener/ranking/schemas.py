@@ -15,6 +15,7 @@ Design constraints enforced here:
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from enum import IntEnum, StrEnum
 from typing import Annotated, Any, Literal
@@ -106,6 +107,12 @@ RiskLevel = Literal["low", "medium", "high"]
 Provenance = Literal["jd_qualification", "jd_responsibility", "model_suggestion"]
 MatchRelation = Literal["equivalent", "adjacent"]
 DurationBasis = Literal["linked_assertion", "employment_history"]
+_GENERIC_TOTAL_EXPERIENCE = re.compile(
+    r"\b(?:\d+(?:\.\d+)?\s*(?:[-–—]|\bto\b)\s*)?\d+(?:\.\d+)?\s*\+?\s*"
+    r"(?:years?|yrs?)\s+(?:of\s+)?(?:relevant|professional|overall|total)?\s*experience\b"
+    r"(?!\s+(?:in|with|using|as)\b)",
+    re.I,
+)
 
 
 # --------------------------------------------------------------------------------------
@@ -148,9 +155,26 @@ class Requirement(_Strict):
     def _default_status(cls, data: Any) -> Any:
         # SPEC §6.2: only JD qualifications start active; responsibilities and model
         # suggestions stay inactive until a reviewer accepts them.
-        if isinstance(data, dict) and data.get("status") is None:
-            active = data.get("provenance") == "jd_qualification"
-            data = {**data, "status": "active" if active else "inactive"}
+        if isinstance(data, dict):
+            updates: dict[str, Any] = {}
+            if data.get("status") is None:
+                updates["status"] = "active" if data.get("provenance") == "jd_qualification" else "inactive"
+            # Backward-compatible policy for existing profiles: a plainly
+            # generic years-of-experience requirement is total employment
+            # experience, not an LLM semantic-matching task. Specific phrases
+            # such as "five years of Python experience" retain the default.
+            if (
+                data.get("kind") == "experience"
+                and data.get("min_years") is not None
+                and isinstance(data.get("statement"), str)
+                and _GENERIC_TOTAL_EXPERIENCE.search(data["statement"])
+            ):
+                # Older persisted profiles serialised the old default
+                # (``linked_assertion``).  Apply the same policy on every
+                # load so those profiles do not remain matcher-dependent.
+                updates["duration_basis"] = "employment_history"
+            if updates:
+                data = {**data, **updates}
         return data
 
     @model_validator(mode="after")

@@ -428,6 +428,56 @@ def test_total_experience_requirement_uses_cited_employment_history_without_an_l
     assert explanation.gap == "4-year minimum supported as reported"
 
 
+def test_legacy_generic_experience_requirement_uses_verified_summary_without_a_matcher_link():
+    requirement = Requirement(
+        requirement_id="A",
+        statement="Have 4–8 years of relevant experience.",
+        kind="experience",
+        options=(Criterion(option_id="A.0", text="4–8 years of relevant experience"),),
+        min_years=4,
+        priority="P",
+        weight=1.0,
+        provenance="jd_qualification",
+        quote="Experience: 4–8 years",
+        # Existing approved profiles serialised the former default, so this
+        # reproduces the payload behind the UI card rather than a new draft.
+        duration_basis="linked_assertion",
+        status="active",
+    )
+    summary = (
+        "Network Protocol Test Engineer with 8+ years of experience in Datacom Testing, "
+        "Network Protocol Validation, Automation, and Debugging"
+    )
+    candidate = VerifiedProfile(
+        candidate_id="C-0001",
+        facts=(_claim("summary", summary, E.E3, quote=summary, kind="experience"),),
+    )
+
+    profile = _profile(requirement)
+    result = score_candidate(candidate, profile, _matches("C-0001", profile=profile))
+    explanation = _explanation(result, "A")
+
+    assert requirement.duration_basis == "employment_history"
+    assert explanation.met and explanation.deciding.evidence_fact == "summary"
+    assert explanation.deciding.duration.lower_bound_months == 96
+
+
+def test_specific_experience_requirement_keeps_linked_assertion_basis():
+    requirement = Requirement(
+        requirement_id="A",
+        statement="Have 4 years of Python experience.",
+        kind="experience",
+        options=(Criterion(option_id="A.0", text="Python experience"),),
+        min_years=4,
+        priority="P",
+        weight=1.0,
+        provenance="jd_qualification",
+        quote="Four years of Python experience",
+        status="active",
+    )
+    assert requirement.duration_basis == "linked_assertion"
+
+
 def test_employment_history_merges_overlaps_and_excludes_flagged_periods():
     profile = _profile(_req(
         "A", "total professional experience", kind="experience", min_years=1.5,
