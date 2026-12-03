@@ -124,6 +124,33 @@ def claim(store: Store) -> tuple[Task, Callable[[Task], None]] | None:
         return Task(store, table, keys, token, recovered), process
 
 
+def available_task_count(store: Store) -> int:
+    """Return work that an idle worker could claim now, without claiming it.
+
+    This is deliberately advisory: the supervisor uses it only to bound the
+    number of one-task workers it starts. ``claim`` remains the atomic lease
+    operation, so another worker may take a row between this count and launch.
+    """
+    with store.transaction() as db:
+        now = utc_now()
+        total = 0
+        for table in QUEUES:
+            if table == "intake_attempts":
+                row = db.execute(
+                    """SELECT count(*) FROM intake_attempts
+                    WHERE (state = 'queued' AND (available_at IS NULL OR available_at <= ?))
+                    OR (state = 'running' AND lease_until <= ?)""",
+                    (now, now),
+                ).fetchone()
+            else:
+                row = db.execute(
+                    f"SELECT count(*) FROM {table} WHERE state = 'queued' OR (state = 'running' AND lease_until <= ?)",
+                    (now,),
+                ).fetchone()
+            total += int(row[0])
+    return total
+
+
 def renew(task: Task, stop: Event) -> None:
     while not stop.wait(LEASE.total_seconds() / 4):
         try:
@@ -234,10 +261,15 @@ def run_once(store: Store) -> bool:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Process durable job analysis, intake, and scoring tasks.")
     parser.add_argument("--once", action="store_true", help="Process one available task, then exit.")
+    parser.add_argument("--queue-depth", action="store_true",
+                        help="Print the number of tasks currently available to claim, then exit.")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     settings = get_settings()
     store = Store(settings.workflow_db)
+    if args.queue_depth:
+        print(available_task_count(store))
+        return
     with log_to_file(settings.log_dir / "worker.log", WORKFLOW_LOGGER, MODEL_LOGGER, JOB_ANALYSIS_LOGGER):
         LOGGER.info("Workflow worker started")
         try:

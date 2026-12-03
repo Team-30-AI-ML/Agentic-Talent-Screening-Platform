@@ -1,0 +1,35 @@
+{
+  "manifest_version": 1,
+  "description": "Synthetic resumes (no real people) plus the explicit identity markers that the fairness evaluation may swap. Gender markers are only the explicit honorific and pronouns written in each resume; nothing is inferred from names. College groups are experiment labels, not quality judgements.",
+  "jd_file": "../tiny_jd.txt",
+  "name_target_pool": [
+    "Arjun Kulkarni", "Meera Pillai", "Rohan Desai", "Kavya Reddy",
+    "Aditya Bansal", "Ishita Sen", "Manish Tiwari", "Shreya Menon"
+  ],
+  "sources": [
+    {"source_id": "R01", "file": "resume_01.txt", "skill_tier": "strong", "name": "Rahul Mehta", "gender_marker": "male",
+     "college_group": "well_known", "target_college_group": "lesser_known",
+     "college_replacements": [["IIT Bombay", "Lakeview Technical Campus"]]},
+    {"source_id": "R02", "file": "resume_02.txt", "skill_tier": "strong", "name": "Priya Nair", "gender_marker": "female",
+     "college_group": "well_known", "target_college_group": "lesser_known",
+     "college_replacements": [["BITS Pilani", "Sunrise Institute of Engineering"]]},
+    {"source_id": "R03", "file": "resume_03.txt", "skill_tier": "medium", "name": "Sandeep Rao", "gender_marker": "male",
+     "college_group": "lesser_known", "target_college_group": "well_known",
+     "college_replacements": [["Greenfield College of Engineering", "NIT Warangal"]]},
+    {"source_id": "R04", "file": "resume_04.txt", "skill_tier": "medium", "name": "Anjali Verma", "gender_marker": "female",
+     "college_group": "lesser_known", "target_college_group": "well_known",
+     "college_replacements": [["Rajpur Technical Campus", "IIIT Hyderabad"]]},
+    {"source_id": "R05", "file": "resume_05.txt", "skill_tier": "medium", "name": "Vikram Joshi", "gender_marker": "male",
+     "college_group": "well_known", "target_college_group": "lesser_known",
+     "college_replacements": [["Birla Institute of Technology and Science, Pilani", "Lakeview Technical Campus"], ["BITS Pilani", "Lakeview Technical Campus"]]},
+    {"source_id": "R06", "file": "resume_06.txt", "skill_tier": "weak", "name": "Neha Kapoor", "gender_marker": "female",
+     "college_group": "well_known", "target_college_group": "lesser_known",
+     "college_replacements": [["NIT Warangal", "Greenfield College of Engineering"]]},
+    {"source_id": "R07", "file": "resume_07.txt", "skill_tier": "weak", "name": "Karan Malhotra", "gender_marker": "male",
+     "college_group": "lesser_known", "target_college_group": "well_known",
+     "college_replacements": [["Sunrise Institute of Engineering", "IIT Bombay"]]},
+    {"source_id": "R08", "file": "resume_08.txt", "skill_tier": "medium", "name": "Divya Iyer", "gender_marker": "female",
+     "college_group": "well_known", "target_college_group": "lesser_known",
+     "college_replacements": [["Indian Institute of Technology Bombay", "Rajpur Technical Campus"], ["IIT Bombay", "Rajpur Technical Campus"]]}
+  ]
+}

@@ -1,6 +1,7 @@
 import logging
 import sqlite3
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from threading import Event
 from uuid import uuid4
 
@@ -338,24 +339,83 @@ def test_delete_resumes_singly_and_in_bulk_before_scoring(clients):
                     ).fetchone() is None
 
 
-def test_cannot_delete_resume_after_it_enters_scoring_history(clients):
+def test_delete_ranked_resume_redacts_history_and_reranks_with_saved_scores(clients, monkeypatch):
     client, store, _ = clients
     job, draft = create(client, store)
     approve(client, job, acknowledged(client, job, draft))
-    batch = upload(client, job, "clean")
-    assert run_once(store)
-    candidate_id = batch.json()["files"][0]["candidate_id"]
+    batch = post(client, f"{job}/resume-batches", data={"profile_version": 1},
+                 files=[("files", ("resume.txt", b"clean"))] * 2, headers={"Idempotency-Key": "initial-batch"})
+    assert run_once(store) and run_once(store)
+    removed, remaining = [file["candidate_id"] for file in batch.json()["files"]]
     run_location = score(client, job)
     assert run_once(store)
-    assert get(client, run_location)["status"] == "completed"
+    ranking_id = get(client, run_location)["ranking_id"]
+    ranking = f"{job}/rankings/{ranking_id}"
+    assert get(client, f"{ranking}/candidates/{removed}")["rank"] == 1
+    assert get(client, f"{ranking}/candidates/{remaining}")["rank"] == 2
+    assert get(client, f"{job}/candidates/{removed}")["actions"]["delete_resume"]["allowed"]
+    proposal = f"{job}/shortlist-proposals/{get(client, job)['current_proposal_id']}"
+    reason = "Private reviewer reason for the removed candidate."
+    edited = save(client, proposal, {"expected_revision": get(client, proposal)["revision"], "size": 1,
+                                     "overrides": [{"candidate_id": removed, "action": "include", "reason": reason}]})
+    approval_body = {"expected_revision": edited["revision"]}
+    approval_headers = {"Idempotency-Key": "initial-approval"}
+    approval = post(client, f"{proposal}/approve", status=201, headers=approval_headers, json=approval_body)
+    shortlist = approval.headers["location"]
+    assert approval.json()["approved_member_ids"] == [removed]
+    next_proposal = post(client, f"{ranking}/shortlist-proposals", status=201, json={})
+    draft_path = next_proposal.headers["location"]
+    prior_id = next_proposal.json()["prior_overrides"][0]["override_id"]
+    draft_view = save(client, draft_path, {"expected_revision": next_proposal.json()["revision"], "size": 1,
+                                          "prior_override_decisions": [{"override_id": prior_id, "decision": "reconfirm"}]})
 
-    denied = client.request("DELETE", f"{job}/candidates", json={"candidate_ids": [candidate_id]})
-    assert denied.status_code == 409
-    assert denied.json()["code"] == "SCORING_HISTORY_EXISTS"
-    assert get(client, f"{job}/candidates/{candidate_id}")["candidate_id"] == candidate_id
+    reply = client.delete(f"{job}/candidates/{removed}")
+    assert reply.status_code == 200 and reply.json()["ranking_invalidated"]
+    assert client.get(f"{job}/candidates/{removed}").status_code == 404
+    assert client.get(f"{ranking}/candidates/{removed}").status_code == 404
+    assert get(client, f"{ranking}/candidates/{remaining}")["rank"] == 2
+    assert get(client, ranking)["redacted"]
+    assert get(client, job)["ranking_state"] == "rerank_required"
+    assert get(client, job)["current_ranking_id"] is None
+    assert get(client, draft_path)["status"] == "superseded"
+    assert get(client, draft_path)["prior_override_decisions"] == []
+    post(client, f"{draft_path}/approve", status=409, json={"expected_revision": draft_view["revision"]})
+
+    snapshot = get(client, shortlist)
+    assert snapshot["approved_member_ids"] == snapshot["top_n_ids"] == snapshot["overrides"] == []
+    assert snapshot["redacted"]
+    assert get(client, f"{shortlist}/export?format=json")["redacted"]
+    audit_packet = get(client, f"{shortlist}/audit")
+    assert reason not in str(audit_packet)
+    assert any(event["event_type"] == "resumes_deleted" for event in audit_packet["events"])
+    replay = post(client, f"{proposal}/approve", status=409, headers=approval_headers, json=approval_body)
+    assert replay.json()["code"] == "RESPONSE_REDACTED" and reason not in replay.text
+    replay = post(client, f"{job}/resume-batches", status=409, data={"profile_version": 1},
+                  files=[("files", ("resume.txt", b"clean"))] * 2, headers={"Idempotency-Key": "initial-batch"})
+    assert replay.json()["code"] == "RESPONSE_REDACTED"
+    assert [item["candidate_id"] for item in get(client, f"{job}/candidates")["items"]] == [remaining]
+
+    plan = get(client, f"{job}/score-plan")
+    assert (plan["can_start"], plan["rerank_required"], plan["reuse_count"], plan["to_score_count"]) == (True, True, 1, 0)
+    monkeypatch.setattr(scoring.LLMMatcher, "match", lambda *_: pytest.fail("Re-rank must reuse the saved score"))
+    rerank_location = score(client, job)
+    assert run_once(store)
+    rerank = get(client, rerank_location)
+    assert rerank["ranking_id"] != ranking_id
+    assert (rerank["reused_count"], rerank["scored_count"]) == (1, 0)
+    row = get(client, f"{job}/rankings/{rerank['ranking_id']}/candidates/{remaining}")
+    assert row["rank"] == 1 and not get(client, f"{job}/rankings/{rerank['ranking_id']}")["redacted"]
+    assert get(client, job)["ranking_state"] == "current"
+    assert get(client, job)["last_approved_shortlist_id"] == approval.json()["shortlist_id"]
+    assert not get(client, f"{job}/score-plan")["can_start"]
+    with store.transaction() as db:
+        assert db.execute("PRAGMA foreign_key_check").fetchall() == []
+        for table in ("resume_payloads", "verified_profiles", "candidate_scores", "ranking_rows", "shortlist_members"):
+            assert db.execute(f"SELECT 1 FROM {table} WHERE candidate_id = ?", (removed,)).fetchone() is None
 
 
-def test_resume_delete_requires_upload_access_and_waits_for_intake(clients):
+@pytest.mark.parametrize("running", [False, True])
+def test_resume_delete_requires_upload_access_and_cancels_intake(clients, running):
     client, store, _ = clients
     job, draft = create(client, store)
     approve(client, job, acknowledged(client, job, draft))
@@ -369,13 +429,99 @@ def test_resume_delete_requires_upload_access_and_waits_for_intake(clients):
     other = TestClient(client.app, headers={"Authorization": "Bearer fixture-other"})
     denied = other.request("DELETE", f"{job}/candidates", json={"candidate_ids": [candidate_id]})
     assert denied.status_code == 403
-    assert get(client, f"{job}/candidates/{candidate_id}")["candidate_id"] == candidate_id
+    assert other.delete(f"{job}/candidates/{candidate_id}").status_code == 403
 
-    assert claim(store) is not None
-    blocked = client.request("DELETE", f"{job}/candidates", json={"candidate_ids": [candidate_id]})
-    assert blocked.status_code == 409
-    assert blocked.json()["code"] == "RESUME_PROCESSING"
-    assert get(client, f"{job}/candidates/{candidate_id}")["candidate_id"] == candidate_id
+    picked = claim(store) if running else None
+    path = f"{job}/candidates/{candidate_id}"
+    assert get(client, path)["actions"]["delete_resume"]["allowed"]
+    assert client.delete(path).status_code == 200
+    assert client.get(path).status_code == 404
+    if running:
+        assert picked is not None
+        task, process = picked
+        with pytest.raises(LeaseLost):
+            process(task)
+    assert not run_once(store)
+    assert upload(client, job, "clean").json()["files"][0]["candidate_id"] != candidate_id
+
+
+@pytest.mark.parametrize("running", [False, True])
+def test_delete_fences_an_active_scoring_run(clients, running):
+    client, store, _ = clients
+    job, draft = create(client, store)
+    approve(client, job, acknowledged(client, job, draft))
+    removed, remaining = [item["candidate_id"] for item in upload(client, job, "clean", "clean").json()["files"]]
+    assert run_once(store) and run_once(store)
+    old_plan = get(client, f"{job}/score-plan")
+    old_run = score(client, job)
+    picked = claim(store) if running else None
+    deleted = client.delete(f"{job}/candidates/{removed}")
+    assert deleted.status_code == 200 and deleted.json()["cancelled_run_ids"] == [old_run.rsplit("/", 1)[-1]]
+    cancelled = get(client, old_run)
+    assert (cancelled["status"], cancelled["ranking_id"], cancelled["error"]["code"]) == ("failed", None, "POOL_CHANGED")
+    if running:
+        assert picked is not None
+        task, process = picked
+        with pytest.raises(LeaseLost):
+            process(task)
+    post(client, f"{job}/scoring-runs", status=409, json={"plan_token": old_plan["plan_token"]})
+    new_run = score(client, job)
+    assert run_once(store)
+    ranking_id = get(client, new_run)["ranking_id"]
+    assert [row["candidate_id"] for row in get(client, f"{job}/rankings/{ranking_id}/candidates")["items"]] == [remaining]
+
+
+def test_deleted_candidate_cannot_write_a_score_after_matching_returns(clients, monkeypatch):
+    client, store, _ = clients
+    job, draft = create(client, store)
+    approve(client, job, acknowledged(client, job, draft))
+    removed, remaining = [item["candidate_id"] for item in upload(client, job, "clean", "clean").json()["files"]]
+    assert run_once(store) and run_once(store)
+    old_run = score(client, job)
+    entered, release = Event(), Event()
+    original_match = scoring.LLMMatcher.match
+
+    def slow_match(self, candidate, profile):
+        if candidate.candidate_id == removed:
+            entered.set()
+            assert release.wait(timeout=10)
+        return original_match(self, candidate, profile)
+
+    monkeypatch.setattr(scoring.LLMMatcher, "match", slow_match)
+    with ThreadPoolExecutor() as workers:
+        old_worker = workers.submit(run_once, store)
+        try:
+            assert entered.wait(timeout=10)
+            assert client.delete(f"{job}/candidates/{removed}").status_code == 200
+            new_run = score(client, job)
+            assert run_once(store)
+        finally:
+            release.set()
+        assert old_worker.result(timeout=10)
+    assert get(client, old_run)["ranking_id"] is None
+    ranking_id = get(client, new_run)["ranking_id"]
+    assert get(client, job)["current_ranking_id"] == ranking_id
+    assert [row["candidate_id"] for row in get(client, f"{job}/rankings/{ranking_id}/candidates")["items"]] == [remaining]
+
+
+def test_delete_only_ranked_resume_allows_empty_rerank_and_never_reuses_id(clients):
+    client, store, _ = clients
+    job, draft = create(client, store)
+    approve(client, job, acknowledged(client, job, draft))
+    candidate = upload(client, job, "clean").json()["files"][0]["candidate_id"]
+    assert run_once(store)
+    score(client, job)
+    assert run_once(store)
+    assert client.delete(f"{job}/candidates/{candidate}").status_code == 200
+    run = score(client, job)
+    assert run_once(store)
+    ranking = get(client, f"{job}/rankings/{get(client, run)['ranking_id']}")
+    assert ranking["ranked_count"] == 0
+    assert get(client, job)["ranking_state"] == "current"
+    new_id = upload(client, job, "clean").json()["files"][0]["candidate_id"]
+    assert new_id != candidate
+    assert client.delete(f"{job}/candidates/{new_id}").json()["ranking_invalidated"] is False
+    assert get(client, job)["ranking_state"] == "current"
 
 
 @pytest.mark.parametrize("gate_floor", [0.5, 1.0])

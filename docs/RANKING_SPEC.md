@@ -3,7 +3,7 @@
 > **Module:** `src/agentic_talent_screener/ranking/`  
 > **Owner:** Hardik Vyas (Team 30 — AI-ML in Practice, IIT Bombay)  
 > **Parent Spec:** `SPEC.md` (§5.1, §6.1–§6.3, §7.1, §9.2, §10, §13)  
-> **Status:** Implemented & Unit-Tested (`scoring-v0.4`: explicit, cited durations affect mandatory coverage)
+> **Status:** Implemented & Unit-Tested (`scoring-v0.6`: cited durations and generic total-experience requirements can use verified employment history without an LLM link)
 
 ---
 
@@ -36,7 +36,7 @@ All inputs and outputs are frozen Pydantic models (`extra="forbid"`).
    - Each `Requirement` has:
      - `requirement_id`, `statement` and `kind` (skill / experience / education / leadership / achievement);
      - free-text `options` combined `all_of` / `any_of`, with an optional `preferred` option;
-     - `min_years` (experience only) and `min_evidence`;
+  - `min_years` (experience only), `duration_basis` (`linked_assertion` or total-experience `employment_history`; plainly generic experience requirements infer the latter), and `min_evidence`;
      - free-text `substitutes`;
      - `priority` (M / P) and `weight`;
      - three-way `provenance` (`jd_qualification` / `jd_responsibility` / `model_suggestion`) with `quote` or `rationale`;
@@ -47,7 +47,8 @@ All inputs and outputs are frozen Pydantic models (`extra="forbid"`).
 2. **`VerifiedProfile`** (Untrusted Lane output, from the Evidence Verifier via the intake adapter, [RESUME_INTAKE_SPEC.md](RESUME_INTAKE_SPEC.md) §3.4):
    - Identified strictly by `BlindCandidateId` (`^C-\d{4}$`).
    - **PII guardrail:** rejects any payload containing forbidden identity fields (`name`, `email`, `phone`, `gender`, `college`, `university`, `employer`, `linkedin`, etc.).
-   - **`facts`:** a flat list of free-text `Fact`s, each with a unique `fact_id`, a `kind` (`skill` / `experience` / `project` / `education` / `certification`), a `statement`, an `evidence_level` (E0–E4), raw `dates` strings (no durations) and cited `Span`s. A `Span` is `location` (`p<page>:s<4 digits>`, e.g. `p1:s0014`), `quote` (the bounded, PII-screened text of the span; never the claim) and `visible`. There are no structured roles, projects or education records: the Matching Agent reads titles, levels and fields from the text.
+  - **`facts`:** a flat list of free-text `Fact`s, each with a unique `fact_id`, a `kind` (`skill` / `experience` / `project` / `education` / `certification`), a `statement`, an `evidence_level` (E0–E4), raw `dates` strings and cited `Span`s. A `Span` is `location` (`p<page>:s<4 digits>`, e.g. `p1:s0014`), `quote` (the bounded, PII-screened text of the span; never the claim) and `visible`. There are no structured roles, projects or education records: the Matching Agent reads titles, levels and fields from the text.
+  - **`experience_periods`:** visible, cited employment date intervals with only normalised start/end months and source spans. They are used only for a profile requirement explicitly configured as total `employment_history`; they never enter the Matching Agent.
    - **`extracted_kinds`:** the fact kinds intake attempted to extract (default: all five). A kind that is absent was *not extracted* (missing); a listed kind with no facts means none were found.
    - **`intake_status`** (`verified` / `verified_with_flag`) and **`overall_risk`**: echoed on the ranking result for the reviewer; no effect on the score.
    - **`security_flags`:** one `SecurityFlag` per intake finding (L0 or L1) that cites a span: `attack_family`, `layer`, `risk` (that finding's own severity), `locations[]` (every span ID) and `note`. There is **no quote**: flagged text never crosses into ranking.
@@ -80,9 +81,9 @@ where $w_r$ is the requirement weight, $m_r = 2.0$ for Mandatory and $1.0$ for P
 1. **Item credit:** the linked fact's evidence-ladder credit after L3/L4 (`E0 = 0.00`, `E1 = 0.10` (caps keyword stuffing), `E2 = 0.40`, `E3 = 0.75`, `E4 = 1.00`). An `education` fact with a visible span earns `1.0`; the level L3 gave it is ignored.
 2. **Relation:** `equivalent` links give the full item credit. `adjacent` links (e.g. PostgreSQL towards SQL) give
    $$c_{\text{adj}} = 0.6 \times \text{similarity} \times \text{item credit}$$
-3. **Criterion credit:** the best linked fact. `min_years` does not scale credit. The scorer reads explicit self-reported durations from equivalently linked verified facts and checks that the entire assertion is supported by usable citations. It compares the lower bound to `min_years`. Dates are not used to calculate or add durations (`SPEC.md` §13.5, Q18).
+3. **Criterion credit:** the best linked fact. `min_years` does not scale credit. The default `linked_assertion` basis reads an explicit duration from an equivalently linked verified fact and checks it against usable citations. A plainly generic total-experience requirement infers `employment_history`, which computes the non-overlapping union of cited visible employment months or uses a stronger verified total-duration assertion, without an LLM link. It is never used for technology-specific tenure.
 4. **Requirement credit:** `any_of` takes the best option; `all_of` averages the options. The best substitute replaces this if it scores higher.
-5. **Met:** credit > 0 and the evidence is at or above `min_evidence`. When `min_years` is set, an option or substitute must also support it as reported. For `all_of`, each option must qualify unless a substitute qualifies. A duration minimum that isn't established keeps the requirement out of the mandatory coverage numerator. The explanation retains the self-report and its citations.
+5. **Met:** credit > 0 and the evidence is at or above `min_evidence`. When `min_years` is set, an option or substitute must also support it as reported, except for an explicitly configured total `employment_history` requirement. For `all_of`, each option must qualify unless a substitute qualifies. A duration minimum that isn't established keeps the requirement out of the mandatory coverage numerator. The explanation retains the self-report or all period citations.
 
 ### 3.3 Soft Must-Have Gate
 If under `70%` of mandatory weight is **met**, a linear soft penalty applies, down to a floor of `0.50`:

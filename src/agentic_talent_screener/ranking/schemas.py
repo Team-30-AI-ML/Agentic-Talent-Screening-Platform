@@ -15,6 +15,7 @@ Design constraints enforced here:
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from enum import IntEnum, StrEnum
 from typing import Annotated, Any, Literal
@@ -105,6 +106,13 @@ ALL_FACT_KINDS: tuple[FactKind, ...] = ("skill", "experience", "project", "educa
 RiskLevel = Literal["low", "medium", "high"]
 Provenance = Literal["jd_qualification", "jd_responsibility", "model_suggestion"]
 MatchRelation = Literal["equivalent", "adjacent"]
+DurationBasis = Literal["linked_assertion", "employment_history"]
+_GENERIC_TOTAL_EXPERIENCE = re.compile(
+    r"\b(?:\d+(?:\.\d+)?\s*(?:[-–—]|\bto\b)\s*)?\d+(?:\.\d+)?\s*\+?\s*"
+    r"(?:years?|yrs?)\s+(?:of\s+)?(?:relevant|professional|overall|total)?\s*experience\b"
+    r"(?!\s+(?:in|with|using|as)\b)",
+    re.I,
+)
 
 
 # --------------------------------------------------------------------------------------
@@ -127,6 +135,10 @@ class Requirement(_Strict):
     options: tuple[Criterion, ...] = Field(min_length=1)
     combine: Literal["all_of", "any_of"] = "all_of"
     min_years: float | None = Field(default=None, gt=0.0, allow_inf_nan=False)  # experience requirements only
+    # ``employment_history`` is for a JD-level total-experience requirement (for example,
+    # "4–8 years' experience").  It must not be used for a skill-specific duration such
+    # as "five years of Python", which continues to need a linked assertion.
+    duration_basis: DurationBasis = "linked_assertion"
     min_evidence: EvidenceLevel | None = None  # None = any usable evidence counts as met
     substitutes: tuple[Criterion, ...] = ()
     priority: Priority
@@ -143,9 +155,26 @@ class Requirement(_Strict):
     def _default_status(cls, data: Any) -> Any:
         # SPEC §6.2: only JD qualifications start active; responsibilities and model
         # suggestions stay inactive until a reviewer accepts them.
-        if isinstance(data, dict) and data.get("status") is None:
-            active = data.get("provenance") == "jd_qualification"
-            data = {**data, "status": "active" if active else "inactive"}
+        if isinstance(data, dict):
+            updates: dict[str, Any] = {}
+            if data.get("status") is None:
+                updates["status"] = "active" if data.get("provenance") == "jd_qualification" else "inactive"
+            # Backward-compatible policy for existing profiles: a plainly
+            # generic years-of-experience requirement is total employment
+            # experience, not an LLM semantic-matching task. Specific phrases
+            # such as "five years of Python experience" retain the default.
+            if (
+                data.get("kind") == "experience"
+                and data.get("min_years") is not None
+                and isinstance(data.get("statement"), str)
+                and _GENERIC_TOTAL_EXPERIENCE.search(data["statement"])
+            ):
+                # Older persisted profiles serialised the old default
+                # (``linked_assertion``).  Apply the same policy on every
+                # load so those profiles do not remain matcher-dependent.
+                updates["duration_basis"] = "employment_history"
+            if updates:
+                data = {**data, **updates}
         return data
 
     @model_validator(mode="after")
@@ -158,6 +187,8 @@ class Requirement(_Strict):
             raise ValueError("HR-added requirements must carry the reviewer's rationale")
         if self.min_years is not None and self.kind != "experience":
             raise ValueError("min_years only applies to experience requirements")
+        if self.duration_basis == "employment_history" and self.min_years is None:
+            raise ValueError("employment_history duration basis requires min_years")
         if sum(o.preferred for o in self.options) > 1:
             raise ValueError("at most one option can be marked preferred")
         if any(o.preferred for o in self.options) and self.combine != "any_of":
@@ -230,6 +261,26 @@ class Fact(_Strict):
     spans: tuple[Span, ...] = ()
 
 
+class ExperiencePeriod(_Strict):
+    """One visible, cited employment interval, normalised without an LLM.
+
+    Dates are taken only from a visible, non-sanitised resume span. ``end_*`` is
+    captured at intake for an ongoing role so a later rescore is reproducible.
+    """
+
+    start_year: int = Field(ge=1900, le=2100)
+    start_month: int = Field(ge=1, le=12)
+    end_year: int = Field(ge=1900, le=2100)
+    end_month: int = Field(ge=1, le=12)
+    spans: tuple[Span, ...] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _ordered(self) -> ExperiencePeriod:
+        if (self.end_year, self.end_month) < (self.start_year, self.start_month):
+            raise ValueError("experience period must not end before it starts")
+        return self
+
+
 class SecurityFlag(_Strict):
     """One intake finding (L0 or L1) that cites at least one span.
 
@@ -256,6 +307,7 @@ class VerifiedProfile(_Strict):
 
     candidate_id: BlindCandidateId
     facts: tuple[Fact, ...] = ()
+    experience_periods: tuple[ExperiencePeriod, ...] = ()
     extracted_kinds: tuple[FactKind, ...] = ALL_FACT_KINDS
     intake_status: Literal["verified", "verified_with_flag"] | None = None
     overall_risk: RiskLevel | None = None
@@ -346,14 +398,14 @@ class CandidateMatches(_Strict):
 
 
 class DurationEvidence(_Strict):
-    """A self-reported duration grounded in the complete cited assertion."""
+    """A reported duration or a deterministic total from cited employment periods."""
 
     reported: Text
     scope: Text
     lower_bound_months: float | None
     upper_bound_months: float | None
     meets_minimum: bool
-    evidence_fact: Ident
+    evidence_fact: Ident | None = None
     spans: tuple[Span, ...]
 
 

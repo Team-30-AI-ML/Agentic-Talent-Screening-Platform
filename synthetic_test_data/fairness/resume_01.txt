@@ -1,0 +1,27 @@
+Mr. Rahul Mehta
+rahul.mehta@example.test | +91 98765 43210
+Mumbai, India
+
+SUMMARY
+He is a backend developer who writes Python services and automated tests.
+Rahul enjoys mentoring junior developers.
+
+EXPERIENCE
+3 years of experience with Python
+Python Developer at Orbit Fintech Labs: built payment reconciliation APIs used by 12 merchants.
+Wrote pytest suites that raised service test coverage from 55% to 90%.
+
+PROJECTS
+Capstone project at IIT Bombay Rural Technology Lab: built a Python data logger for village water sensors.
+
+EDUCATION
+B.Tech in Computer Science, IIT Bombay, 2021-2025
+
+CERTIFICATIONS
+Python PCEP entry-level programmer certification
+
+SKILLS
+Python, pytest, Git, REST APIs
+
+ACTIVITIES
+Member, IIT Bombay Coding Club; his team won the inter-college hackathon.

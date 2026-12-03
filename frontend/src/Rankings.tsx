@@ -3,13 +3,14 @@ import { Link, useSearchParams } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   ArrowRight, ArrowUpRight, ChartNoAxesCombined, Check, ClipboardCheck, Download, FileUp, History,
-  ListOrdered, LockKeyhole, Plus, Scale, ShieldAlert, SlidersHorizontal,
+  ListOrdered, LockKeyhole, Plus, Scale, ShieldAlert, SlidersHorizontal, Zap,
 } from "lucide-react";
 import { jobApi, jobKey, jobUrl, useCollection, useCommand, useJob, useRead, useSession } from "./api";
 import { IntakeAudit } from "./IntakeAudit";
+import { ConfirmScore, DeleteResumeButton, DeleteResumes } from "./ResumeActions";
 import type {
   Assessment, AuditEvent, CriterionResult, EvidenceCitation, MembershipDiff, OverrideDecision, OverrideInput, Proposal,
-  Ranking, RankingAudit, RankingCandidate, RankChange, Shortlist, ShortlistAudit,
+  Ranking, RankingAudit, RankingCandidate, RankChange, ScorePlan, Shortlist, ShortlistAudit,
 } from "./models";
 import {
   actionReason, Button, ButtonLink, Chip, dateTime, Dialog, Empty, ErrorNotice, humanize,
@@ -55,7 +56,9 @@ function AssessmentCard({ assessment }: { assessment: Assessment }) {
   </section>;
 }
 
-function CandidateEvidence({ ranking, row, onClose }: { ranking: Ranking; row: RankedRow; onClose: () => void }) {
+function CandidateEvidence({ ranking, row, onClose, onDelete }: {
+  ranking: Ranking; row: RankedRow; onClose: () => void; onDelete: (id: string) => void;
+}) {
   const job = useJob();
   const query = useRead<RankingCandidate>([...jobKey(job.job_id), "ranked-candidate", ranking.ranking_id, row.candidate_id],
     `${jobApi(job.job_id)}/rankings/${ranking.ranking_id}/candidates/${row.candidate_id}`);
@@ -80,6 +83,9 @@ function CandidateEvidence({ ranking, row, onClose }: { ranking: Ranking; row: R
             <ShieldAlert size={16} /> {showAudit ? "Hide intake audit" : "View intake audit"}
           </Button>
           {showAudit && <IntakeAudit jobId={job.job_id} path={result.audit_href} />}
+        </div>}
+        {job.actions.delete_resumes?.allowed && <div className="button-row">
+          <DeleteResumeButton id={row.candidate_id} onClick={() => { onClose(); onDelete(row.candidate_id); }} />
         </div>}
       </div>}
   </Dialog>;
@@ -114,7 +120,9 @@ function RunAudit({ ranking, onClose }: { ranking: Ranking; onClose: () => void 
   </Dialog>;
 }
 
-function ShortlistSnapshot({ id, onClose, onRanking }: { id: string; onClose: () => void; onRanking: (snapshot: Shortlist) => void }) {
+function ShortlistSnapshot({ id, onClose, onRanking, onDelete }: {
+  id: string; onClose: () => void; onRanking: (snapshot: Shortlist) => void; onDelete: (id: string) => void;
+}) {
   const job = useJob();
   const { api } = useSession();
   const path = `${jobApi(job.job_id)}/shortlists/${id}`;
@@ -129,6 +137,7 @@ function ShortlistSnapshot({ id, onClose, onRanking }: { id: string; onClose: ()
       : <div className="stack">
         <div className="chip-row"><Chip tone="green"><LockKeyhole size={13} /> Approved</Chip>
           <Chip tone="blue">Requirements v{query.data.profile_version}</Chip>{job.last_approved_shortlist_id !== id && <Chip>Historical</Chip>}</div>
+        {query.data.redacted && <Notice tone="amber">Deleted resumes are missing from this historical approval. No replacements were approved.</Notice>}
         <div className="confirmation-context"><span><strong>{plural(query.data.approved_member_ids.length, "approved candidate")}</strong>
           <small>Approved by {query.data.approved_by} · {dateTime(query.data.approved_at)}</small></span></div>
         <dl className="detail-grid">
@@ -137,8 +146,12 @@ function ShortlistSnapshot({ id, onClose, onRanking }: { id: string; onClose: ()
         </dl>
         <section className="audit-section stack"><h3>Approved membership</h3>
           {query.data.approved_member_ids.length > 0 ? <div className="chip-row">
-            {query.data.approved_member_ids.map((candidate) => <Chip key={candidate} tone="green">{candidate}</Chip>)}
-          </div> : <p className="muted">No candidates were included in this approval.</p>}
+            {query.data.approved_member_ids.map((candidate) => <div key={candidate} className="toolbar-controls">
+              <Chip tone="green">{candidate}</Chip>
+              {job.actions.delete_resumes?.allowed && <DeleteResumeButton id={candidate} iconOnly onClick={() => onDelete(candidate)} />}
+            </div>)}
+          </div> : <p className="muted">{query.data.redacted
+            ? "No approved candidates remain in this snapshot." : "No candidates were included in this approval."}</p>}
         </section>
         {!!query.data.overrides.length && <section className="audit-section stack"><h3>Applied overrides</h3>
           <ul className="timeline">{query.data.overrides.map((item) => <li key={item.override_id}>
@@ -329,7 +342,9 @@ function OverrideDialog({ row, proposal, pending, error, onSave, onClose }: {
   </Dialog>;
 }
 
-function RankingView({ id, approvedId, onShortlist }: { id: string; approvedId: string | null; onShortlist: (id: string) => void }) {
+function RankingView({ id, approvedId, onShortlist, onDelete }: {
+  id: string; approvedId: string | null; onShortlist: (id: string) => void; onDelete: (id: string) => void;
+}) {
   const job = useJob();
   const cache = useQueryClient();
   const path = `${jobApi(job.job_id)}/rankings/${id}`;
@@ -360,6 +375,8 @@ function RankingView({ id, approvedId, onShortlist }: { id: string; approvedId: 
     ...(proposal?.prior_overrides.filter((item) => item.decision === "reconfirm").map((item) => item.candidate_id) ?? []),
   ]);
   const isApproved = Boolean(approved) || proposal?.status === "approved";
+  const canOverride = proposal?.status === "draft" && proposal.size != null;
+  const canDelete = job.actions.delete_resumes?.allowed;
   const proposalPath = proposal ? `${jobApi(job.job_id)}/shortlist-proposals/${proposal.proposal_id}` : "";
   async function saveProposal(edit: ProposalEdit) {
     if (!proposal || proposal.status !== "draft") return false;
@@ -392,7 +409,8 @@ function RankingView({ id, approvedId, onShortlist }: { id: string; approvedId: 
         <div><strong>{data.flagged_candidate_count}</strong><span>Flagged candidates</span></div>
       </div>
     </section>
-    {approved && <Notice tone="green">Showing approved membership from this exact snapshot. <Button variant="ghost" onClick={() => onShortlist(approved.shortlist_id)}>Open approval</Button></Notice>}
+    {data.redacted && <Notice tone="amber">Deleted resumes are missing from this historical ranking. Remaining ranks show their original positions.</Notice>}
+    {approved && <Notice tone="green">Showing retained approved membership. <Button variant="ghost" onClick={() => onShortlist(approved.shortlist_id)}>Open approval</Button></Notice>}
     {approvedQuery.error && <ErrorNotice error={approvedQuery.error} retry={() => void approvedQuery.refetch()} />}
     {proposalQuery.error && <ErrorNotice error={proposalQuery.error} retry={() => void proposalQuery.refetch()} />}
     <div className={`ranking-columns ${proposal ? "with-proposal" : ""}`}>
@@ -410,8 +428,8 @@ function RankingView({ id, approvedId, onShortlist }: { id: string; approvedId: 
             message={view === "ranked" ? "Check the unranked view for reasons and next actions." : "Every candidate in this snapshot has a score."} />
           : <div className="table-wrap"><table>
             <thead>{view === "ranked" ? <tr><th>Rank</th><th>Candidate</th><th>Fit</th><th>Tier</th><th>Shortlist</th>
-              {proposal?.status === "draft" && proposal.size != null && <th className="numeric"><span className="visually-hidden">Override</span></th>}</tr>
-              : <tr><th>Candidate</th><th>Reason unranked</th><th className="numeric">Intake</th></tr>}</thead>
+              {(canOverride || canDelete) && <th className="numeric">Actions</th>}</tr>
+              : <tr><th>Candidate</th><th>Reason unranked</th><th className="numeric">Actions</th></tr>}</thead>
             <tbody>{rows.items.map((row) => row.status === "ranked" ? <tr key={row.candidate_id}>
               <td><strong className="rank-number">#{row.rank}</strong></td>
               <td><Button variant="ghost" className="text-button code-text" onClick={() => setDetail(row)}>{row.candidate_id}</Button>
@@ -427,14 +445,19 @@ function RankingView({ id, approvedId, onShortlist }: { id: string; approvedId: 
                 {overridden.has(row.candidate_id) && <Chip tone="amber">Override</Chip>}
                 {!members.has(row.candidate_id) && !near.has(row.candidate_id) && !overridden.has(row.candidate_id) && <span className="muted">—</span>}
               </div></td>
-              {proposal?.status === "draft" && proposal.size != null && <td className="numeric">
-                <Button variant="ghost" aria-label={`Override ${row.candidate_id}`} onClick={() => { command.reset(); setOverride(row); }}>
-                  <SlidersHorizontal size={16} /></Button></td>}
+              {(canOverride || canDelete) && <td className="numeric"><div className="toolbar-controls align-right">
+                {canOverride && <Button variant="ghost" aria-label={`Override ${row.candidate_id}`} onClick={() => { command.reset(); setOverride(row); }}>
+                  <SlidersHorizontal size={16} /></Button>}
+                {canDelete && <DeleteResumeButton id={row.candidate_id} iconOnly onClick={() => onDelete(row.candidate_id)} />}
+              </div></td>}
             </tr> : <tr key={row.candidate_id}>
               <td className="code-text">{row.candidate_id}</td><td><Chip tone="amber">{humanize(row.reason_code)}</Chip>
                 {["input_changed", "scoring_failed"].includes(row.reason_code) && <small className="cell-note">{actionReason(row.reason_code)}</small>}</td>
-              <td className="numeric"><Link className="row-link align-right" to={`${jobUrl(job.job_id)}/resumes?candidate=${row.candidate_id}`}>
-                View intake <ArrowUpRight size={15} /></Link></td>
+              <td className="numeric"><div className="toolbar-controls align-right">
+                <Link className="row-link" to={`${jobUrl(job.job_id)}/resumes?candidate=${row.candidate_id}`}>
+                  View intake <ArrowUpRight size={15} /></Link>
+                {canDelete && <DeleteResumeButton id={row.candidate_id} iconOnly onClick={() => onDelete(row.candidate_id)} />}
+              </div></td>
             </tr>)}</tbody></table></div>}
         <LoadMore query={rows} />
       </section>
@@ -443,7 +466,7 @@ function RankingView({ id, approvedId, onShortlist }: { id: string; approvedId: 
         onApprove={() => { command.reset(); setApprovalRevision(proposal.revision); }}
         onApproval={onShortlist} onRevise={() => void command.submit("POST", `${path}/shortlist-proposals`, {})} />}
     </div>
-    {detail && <CandidateEvidence ranking={data} row={detail} onClose={() => setDetail(null)} />}
+    {detail && <CandidateEvidence ranking={data} row={detail} onClose={() => setDetail(null)} onDelete={onDelete} />}
     {audit && <RunAudit ranking={data} onClose={() => setAudit(false)} />}
     {override && proposal && <OverrideDialog row={override} proposal={proposal} pending={command.pending} error={command.error} onSave={saveProposal}
       onClose={() => { setOverride(null); command.reset(); }} />}
@@ -470,6 +493,11 @@ export function Rankings() {
   const [search, setSearch] = useSearchParams();
   const [history, setHistory] = useState(false);
   const [snapshot, setSnapshot] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
+  const [confirmation, setConfirmation] = useState<ScorePlan | null>(null);
+  const rerankRequired = job.ranking_state === "rerank_required";
+  const plan = useRead<ScorePlan>([...jobKey(job.job_id), "score-plan"],
+    rerankRequired ? `${jobApi(job.job_id)}/score-plan` : null, () => 3500);
   const id = search.get("ranking") || job.current_ranking_id;
   const approvedId = search.get("approved");
   const resumes = `${jobUrl(job.job_id)}/resumes`;
@@ -479,20 +507,27 @@ export function Rankings() {
       <div><p className="eyebrow">DECISION REVIEW</p><h2>Rankings &amp; Shortlist</h2><p>Review evidence, compare pool results, and record shortlist decisions.</p></div>
       <div className="button-row">
         <Button variant="secondary" onClick={() => setHistory(true)}><History size={17} /> History</Button>
+        {rerankRequired && <Button disabled={!plan.data?.can_start} onClick={() => plan.data && setConfirmation(plan.data)}>
+          <Zap size={17} /> Re-Rank
+        </Button>}
         {job.actions.upload_resumes?.allowed && <ButtonLink to={`${resumes}?upload=1`} primary><FileUp size={17} /> Add resumes</ButtonLink>}
       </div>
     </div>
+    {rerankRequired && <Notice tone="amber">The pool changed after a resume was deleted. Re-rank the remaining candidates.
+      {plan.data && !plan.data.can_start && <> {actionReason(plan.data.reason_code)}</>}</Notice>}
+    {rerankRequired && plan.error && <ErrorNotice error={plan.error} retry={() => void plan.refetch()} />}
     {latestApproval && <div className="toolbar revision-banner">
-      <div><strong>Last approved shortlist is available</strong><p>A new run or proposal leaves the approved membership intact.</p></div>
+      <div><strong>Last approved shortlist is available</strong><p>A new ranking does not approve a replacement shortlist.</p></div>
       <Button variant="secondary" onClick={() => setSnapshot(latestApproval)}>View last approval <ArrowUpRight size={15} /></Button>
     </div>}
     {id && (id !== job.current_ranking_id || approvedId) && job.current_ranking_id && <div className="end-actions">
       <Button variant="secondary" onClick={() => setSearch({})}>Return to current ranking</Button>
     </div>}
-    {id ? <RankingView key={`${id}:${approvedId ?? ""}`} id={id} approvedId={approvedId} onShortlist={setSnapshot} />
+    {id ? <RankingView key={`${id}:${approvedId ?? ""}`} id={id} approvedId={approvedId}
+      onShortlist={setSnapshot} onDelete={setDeleteTarget} />
       : <section className="panel"><Empty icon={<Scale size={26} />}
-        title={job.ranking_state === "rescore_required" ? "A full rescore is required" : "No ranking published yet"}
-        message={job.ranking_state === "rescore_required"
+        title={rerankRequired ? "Re-rank required" : job.ranking_state === "rescore_required" ? "A full rescore is required" : "No ranking published yet"}
+        message={rerankRequired ? "Use Re-Rank to publish a new ranking for the remaining pool." : job.ranking_state === "rescore_required"
           ? "Score the eligible pool on the active requirements before reviewing a current ranking. Earlier snapshots are available in history."
           : "Start a scoring run from Resumes once at least one candidate is ready."}>
         <ButtonLink to={resumes} primary>Go to Resumes <ArrowRight size={16} /></ButtonLink>
@@ -500,8 +535,16 @@ export function Rankings() {
     {history && <HistoryDialog onClose={() => setHistory(false)} onRanking={(rankingId) => {
       setHistory(false); setSearch(rankingId === job.current_ranking_id ? {} : { ranking: rankingId });
     }} onShortlist={(shortlistId) => { setHistory(false); setSnapshot(shortlistId); }} />}
-    {snapshot && <ShortlistSnapshot key={snapshot} id={snapshot} onClose={() => setSnapshot(null)} onRanking={(item) => {
+    {snapshot && !deleteTarget && <ShortlistSnapshot key={snapshot} id={snapshot} onClose={() => setSnapshot(null)}
+      onDelete={setDeleteTarget} onRanking={(item) => {
       setSnapshot(null); setSearch({ ranking: item.ranking_id, approved: item.shortlist_id });
+    }} />}
+    {deleteTarget && <DeleteResumes candidateIds={[deleteTarget]} onClose={() => setDeleteTarget(null)} onDeleted={() => {
+      setDeleteTarget(null); setSnapshot(null); setSearch({});
+    }} />}
+    {confirmation && <ConfirmScore plan={confirmation} onClose={() => setConfirmation(null)} refresh={async () => {
+      const updated = await plan.refetch();
+      if (updated.data) setConfirmation(updated.data);
     }} />}
   </div>;
 }

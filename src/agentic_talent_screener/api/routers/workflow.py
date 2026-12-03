@@ -208,6 +208,8 @@ def workspace(db, request, job_id, grants) -> dict:
     title = requirements.approved_view(db, job_id, version)["role_title"] if version else draft.get("role_title")
     latest = scoring.latest_ranking(db, job_id)
     current_id = scoring.current_ranking(db, job)
+    ranking_state = ("current" if current_id else "rerank_required" if scoring.rerank_required(db, job, latest)
+                     else "rescore_required" if latest else "none")
     proposal = shortlists.current_proposal(db, job_id, current_id) if current_id else None
     run = db.execute("SELECT run_id FROM scoring_runs WHERE job_id = ? ORDER BY created_at DESC LIMIT 1",
                      (job_id,)).fetchone()
@@ -215,13 +217,14 @@ def workspace(db, request, job_id, grants) -> dict:
         "job_id": job_id, "role_title": title,
         "draft": {"status": draft["status"], "href": f"{job_path(request, job_id)}/requirement-draft"},
         "active_profile": {"profile_id": job["profile_id"], "version": version} if version else None,
-        "ranking_state": "current" if current_id else "rescore_required" if latest else "none",
+        "ranking_state": ranking_state,
         "current_ranking_id": current_id, "latest_ranking_id": latest["ranking_id"] if latest else None,
         "latest_scoring_run_id": run["run_id"] if run else None,
         "current_proposal_id": proposal["proposal_id"] if proposal else None,
         "last_approved_shortlist_id": job["last_approved_shortlist_id"],
         "actions": {
             "delete_job": intake.action("owner" in grants, "OWNER_REQUIRED"),
+            "delete_resumes": intake.action(allowed(grants, "upload"), "PERMISSION_REQUIRED"),
             "upload_resumes": intake.action(version is not None and allowed(grants, "upload"),
                                             "REQUIREMENTS_NOT_APPROVED" if version is None else "PERMISSION_REQUIRED"),
             "approve_requirements": intake.action(draft["status"] == "ready" and allowed(grants, "requirements_approve")),
@@ -375,6 +378,12 @@ def list_candidates(request: Request, actor: Actor, job_id: str, page: Paginatio
 def delete_candidates(request: Request, actor: Actor, job_id: str, body: DeleteCandidates):
     with access(request, actor, "upload", write=True) as (db, _):
         return response(intake.delete_candidates(db, job_id, actor, body.candidate_ids))
+
+
+@router.delete("/{job_id}/candidates/{candidate_id}")
+def delete_candidate(request: Request, actor: Actor, job_id: str, candidate_id: str):
+    with access(request, actor, "upload", write=True) as (db, _):
+        return response(intake.delete_candidates(db, job_id, actor, [candidate_id]))
 
 
 @router.get("/{job_id}/candidates/{candidate_id}")
@@ -566,7 +575,7 @@ def export_shortlist(request: Request, actor: Actor, job_id: str, shortlist_id: 
     with access(request, actor, "export", write=True) as (db, _):
         view = shortlists.approved_shortlist(db, job_id, shortlist_id)
         fields = ("job_id", "shortlist_id", "ranking_id", "profile_id", "profile_version", "size",
-                  "approved_member_ids", "approved_at")
+                  "approved_member_ids", "approved_at", "redacted")
         audit(db, job_id, actor, "shortlist_exported", {"shortlist_id": shortlist_id}, {"format": format})
         return JSONResponse({key: view[key] for key in fields}, headers={
             "Content-Disposition": f'attachment; filename="shortlist-{shortlist_id}.json"', "Cache-Control": "no-store",

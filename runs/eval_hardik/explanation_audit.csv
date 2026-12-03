@@ -1,0 +1,19 @@
+candidate_id,requirement,cited_evidence,span_verified,usefulness_rating_1_to_5
+C-0109,r1: At least 1 year of Python development experience,"[p0:s0008] Backend Developer at BluePeak Logistics: built Python order-routing services handling 50,000 shipments per week.",True,5
+C-0109,r2: Familiarity with pytest,[p0:s0009] Designed pytest fixtures and parametrized regression suites across 4 microservices.,True,5
+C-0101,r1: At least 1 year of Python development experience,[p0:s0009] Python Developer at Orbit Fintech Labs: built payment reconciliation APIs used by 12 merchants.,True,5
+C-0101,r2: Familiarity with pytest,[p0:s0010] Wrote pytest suites that raised service test coverage from 55% to 90%.,True,5
+C-0102,r1: At least 1 year of Python development experience,[p0:s0009] Software Engineer at Brightwave Analytics: built Python ETL jobs processing 2 million records daily.,True,5
+C-0102,r2: Familiarity with pytest,[p0:s0010] Introduced pytest and CI checks across 6 repositories.,True,5
+C-0108,r1: At least 1 year of Python development experience,[p0:s0009] Data Engineer at Lumen Retail Analytics: built Python jobs that load sales data into a warehouse.,True,4
+C-0108,r2: Familiarity with pytest,[p0:s0010] Wrote pytest tests for each pipeline stage.,True,4
+C-0105,r1: At least 1 year of Python development experience,[p0:s0008] 18 months of experience with Python,True,4
+C-0105,r2: Familiarity with pytest,[p0:s0010] Added pytest checks to the log parser.,True,4
+C-0103,r1: At least 1 year of Python development experience,[p0:s0005] He is a developer who builds internal tools in Python.,True,3
+C-0103,r2: Familiarity with pytest,[p0:s0016] Introductory pytest course completion,False,3
+C-0104,r1: At least 1 year of Python development experience,[p0:s0008] 2 years of experience with Python,True,4
+C-0106,r1: At least 1 year of Python development experience,[p0:s0009] Intern at Harbor Health Apps: wrote Python utilities for appointment data cleanup.,True,4
+C-0106,r2: Familiarity with pytest,[p0:s0010] Wrote a few pytest tests for the cleanup utilities.,True,4
+C-0110,r1: At least 1 year of Python development experience,[p0:s0007] about 1 year of experience with Python,True,3
+C-0110,r2: Familiarity with pytest,[p0:s0009] Used pytest to check custom date-parsing helper functions.,True,4
+C-0107,r1: At least 1 year of Python development experience,[p0:s0010] Studied Python through online tutorials.,False,2

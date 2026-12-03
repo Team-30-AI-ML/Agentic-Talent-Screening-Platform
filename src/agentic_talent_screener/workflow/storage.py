@@ -154,11 +154,20 @@ def audit(
     )
 
 
+def ranking_redacted(db: sqlite3.Connection, job_id: str, ranking_id: str) -> bool:
+    return db.execute(
+        """SELECT 1 FROM audit_events e, json_each(e.references_json, '$.ranking_ids') r
+        WHERE e.job_id = ? AND e.event_type = 'resumes_deleted' AND r.value = ? LIMIT 1""",
+        (job_id, ranking_id),
+    ).fetchone() is not None
+
+
 def events_for(db: sqlite3.Connection, job_id: str, reference: str, value: str) -> list[dict]:
     rows = db.execute(
-        """SELECT * FROM audit_events WHERE job_id = ? AND json_extract(references_json, ?) = ?
+        """SELECT * FROM audit_events WHERE job_id = ? AND (json_extract(references_json, ?) = ?
+        OR EXISTS (SELECT 1 FROM json_each(references_json, ?) WHERE value = ?))
         ORDER BY event_no""",
-        (job_id, f"$.{reference}", value),
+        (job_id, f"$.{reference}", value, f"$.{reference}s", value),
     )
     result = []
     for row in rows:
