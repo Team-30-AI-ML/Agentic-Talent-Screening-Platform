@@ -1,0 +1,137 @@
+{
+  "model": "qwen/qwen3.8-flash",
+  "backend": "openrouter",
+  "model_digest": null,
+  "prompt_version": "l3-nli-v1",
+  "dataset_sha256": "437be54c55cda2012623f44327f8a0afe0f5feb3fb645413e2eefe0a67355fde",
+  "selected_ids_sha256": "9b289c148d71650906b912cb72bae36b8014fc1ebfdf8f977063af9dca8bdb40",
+  "n_planned": 1101,
+  "n_processed": 1101,
+  "status": "complete",
+  "metrics": {
+    "accuracy": {
+      "value": 0.9164396003633061,
+      "n": 1101,
+      "ci95": [
+        0.8986098224183088,
+        0.9313734077569489
+      ]
+    },
+    "macro_f1": 0.917811658046629,
+    "per_class": {
+      "entailed": {
+        "precision": {
+          "value": 1.0,
+          "n": 329,
+          "ci95": [
+            0.9884581734975434,
+            0.9999999999999999
+          ]
+        },
+        "recall": {
+          "value": 0.896457765667575,
+          "n": 367,
+          "ci95": [
+            0.8610711728364601,
+            0.9236304356130774
+          ]
+        },
+        "f1": 0.9454022988505747
+      },
+      "contradicted": {
+        "precision": {
+          "value": 0.9482758620689655,
+          "n": 348,
+          "ci95": [
+            0.9197276385995535,
+            0.967035040969889
+          ]
+        },
+        "recall": {
+          "value": 0.8991825613079019,
+          "n": 367,
+          "ci95": [
+            0.8641250542938818,
+            0.9259696923580579
+          ]
+        },
+        "f1": 0.923076923076923
+      },
+      "insufficient_evidence": {
+        "precision": {
+          "value": 0.8254716981132075,
+          "n": 424,
+          "ci95": [
+            0.7864642121021916,
+            0.8586343477386467
+          ]
+        },
+        "recall": {
+          "value": 0.9536784741144414,
+          "n": 367,
+          "ci95": [
+            0.9270764476305636,
+            0.9708810630694226
+          ]
+        },
+        "f1": 0.8849557522123893
+      }
+    },
+    "confusion_matrix": {
+      "entailed": {
+        "entailed": 329,
+        "contradicted": 1,
+        "insufficient_evidence": 37,
+        "error": 0
+      },
+      "contradicted": {
+        "entailed": 0,
+        "contradicted": 330,
+        "insufficient_evidence": 37,
+        "error": 0
+      },
+      "insufficient_evidence": {
+        "entailed": 0,
+        "contradicted": 17,
+        "insufficient_evidence": 350,
+        "error": 0
+      }
+    },
+    "entailment_precision": {
+      "value": 1.0,
+      "n": 329,
+      "ci95": [
+        0.9884581734975434,
+        0.9999999999999999
+      ]
+    },
+    "unsupported_false_acceptance": {
+      "value": 0.0,
+      "n": 734,
+      "ci95": [
+        0,
+        0.005206537554944042
+      ]
+    },
+    "failure_rate": {
+      "value": 0.0,
+      "n": 1101,
+      "ci95": [
+        0,
+        0.003477059516947949
+      ]
+    },
+    "invalid_response_rate": {
+      "value": 0.0,
+      "n": 1101,
+      "ci95": [
+        0,
+        0.003477059516947949
+      ]
+    },
+    "failures_by_code": {},
+    "note": "Failures count as incorrect in accuracy/recall. False acceptance alone is not evidence of quality.",
+    "mean_latency_seconds": 0.8134339333332508
+  },
+  "label_source": "Dataset labels, not the evaluated model's own judgement. Synthetic templates are correlated."
+}
