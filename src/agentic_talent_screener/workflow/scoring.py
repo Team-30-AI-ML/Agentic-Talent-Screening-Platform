@@ -16,7 +16,7 @@ from agentic_talent_screener.workflow.storage import (
     SYSTEM_ACTOR, WorkflowError, audit, digest, encode, new_id, ranking_redacted, require, utc_now,
 )
 
-SCORER_VERSION = "workflow-scorer-v3"
+SCORER_VERSION = "workflow-scorer-v4"
 LOGGER = logging.getLogger(__name__)
 
 

@@ -291,10 +291,47 @@ def _requirement(
     evidence_met = met
     if req.min_years is not None:
         if req.duration_basis == "employment_history":
-            reported = employment_history_duration(candidate.experience_periods, req.min_years, flagged if exclude else frozenset())
+            excluded_locations = flagged if exclude else frozenset()
+            reported = employment_history_duration(
+                candidate.experience_periods, req.min_years, excluded_locations
+            )
             history_level = EvidenceLevel.E3
             history_evidence_met = req.min_evidence is None or history_level >= req.min_evidence
-            if reported is not None:
+            # Generic total-experience requirements must not rely on the
+            # matcher. A visible, verified summary such as "8+ years of
+            # experience" is valid duration evidence even when the matcher
+            # omitted the generic link. Prefer a larger supported lower bound
+            # over a partial employment timeline; never add the two together.
+            stated = []
+            for fact in candidate.facts:
+                effective = _evaluate_fact(fact, flagged, exclude, cfg)
+                duration = explicit_duration(fact, req.min_years, excluded_locations)
+                if fact.kind == "experience" and effective.credit > 0.0 and duration is not None:
+                    stated.append((duration, fact, effective))
+            best_stated = max(stated, key=lambda item: item[0].lower_bound_months or 0.0, default=None)
+            if best_stated is not None and (
+                reported is None
+                or (best_stated[0].lower_bound_months or 0.0) > (reported.lower_bound_months or 0.0)
+            ):
+                duration, fact, effective = best_stated
+                stated_evidence_met = _level_ok(effective, req.min_evidence)
+                deciding = CriterionResult(
+                    option_id="employment-history",
+                    text="verified total experience",
+                    is_substitute=False,
+                    credit=effective.credit,
+                    met=stated_evidence_met,
+                    evidence_fact=fact.fact_id,
+                    declared_level=effective.declared,
+                    effective_level=effective.level,
+                    quote=effective.span.quote if effective.span else None,
+                    location=effective.span.location if effective.span else None,
+                    adjustment=effective.adjustment,
+                    duration=duration,
+                )
+                credit, evidence_met = deciding.credit, deciding.met
+                met = deciding.met and duration.meets_minimum
+            elif reported is not None:
                 history = CriterionResult(
                     option_id="employment-history",
                     text="verified employment history",

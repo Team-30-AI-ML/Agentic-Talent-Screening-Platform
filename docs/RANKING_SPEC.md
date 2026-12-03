@@ -3,7 +3,7 @@
 > **Module:** `src/agentic_talent_screener/ranking/`  
 > **Owner:** Hardik Vyas (Team 30 — AI-ML in Practice, IIT Bombay)  
 > **Parent Spec:** `SPEC.md` (§5.1, §6.1–§6.3, §7.1, §9.2, §10, §13)  
-> **Status:** Implemented & Unit-Tested (`scoring-v0.5`: cited durations and an opt-in, cited employment-history basis affect mandatory coverage)
+> **Status:** Implemented & Unit-Tested (`scoring-v0.6`: cited durations and generic total-experience requirements can use verified employment history without an LLM link)
 
 ---
 
@@ -36,7 +36,7 @@ All inputs and outputs are frozen Pydantic models (`extra="forbid"`).
    - Each `Requirement` has:
      - `requirement_id`, `statement` and `kind` (skill / experience / education / leadership / achievement);
      - free-text `options` combined `all_of` / `any_of`, with an optional `preferred` option;
-  - `min_years` (experience only), `duration_basis` (`linked_assertion` or an explicitly configured total-experience `employment_history`), and `min_evidence`;
+  - `min_years` (experience only), `duration_basis` (`linked_assertion` or total-experience `employment_history`; plainly generic experience requirements infer the latter), and `min_evidence`;
      - free-text `substitutes`;
      - `priority` (M / P) and `weight`;
      - three-way `provenance` (`jd_qualification` / `jd_responsibility` / `model_suggestion`) with `quote` or `rationale`;
@@ -81,7 +81,7 @@ where $w_r$ is the requirement weight, $m_r = 2.0$ for Mandatory and $1.0$ for P
 1. **Item credit:** the linked fact's evidence-ladder credit after L3/L4 (`E0 = 0.00`, `E1 = 0.10` (caps keyword stuffing), `E2 = 0.40`, `E3 = 0.75`, `E4 = 1.00`). An `education` fact with a visible span earns `1.0`; the level L3 gave it is ignored.
 2. **Relation:** `equivalent` links give the full item credit. `adjacent` links (e.g. PostgreSQL towards SQL) give
    $$c_{\text{adj}} = 0.6 \times \text{similarity} \times \text{item credit}$$
-3. **Criterion credit:** the best linked fact. `min_years` does not scale credit. The default `linked_assertion` basis reads an explicit duration from an equivalently linked verified fact and checks it against usable citations. An explicitly configured `employment_history` basis computes the non-overlapping union of cited visible employment months, without an LLM link; it is for a generic total-experience requirement, never a technology-specific tenure requirement.
+3. **Criterion credit:** the best linked fact. `min_years` does not scale credit. The default `linked_assertion` basis reads an explicit duration from an equivalently linked verified fact and checks it against usable citations. A plainly generic total-experience requirement infers `employment_history`, which computes the non-overlapping union of cited visible employment months or uses a stronger verified total-duration assertion, without an LLM link. It is never used for technology-specific tenure.
 4. **Requirement credit:** `any_of` takes the best option; `all_of` averages the options. The best substitute replaces this if it scores higher.
 5. **Met:** credit > 0 and the evidence is at or above `min_evidence`. When `min_years` is set, an option or substitute must also support it as reported, except for an explicitly configured total `employment_history` requirement. For `all_of`, each option must qualify unless a substitute qualifies. A duration minimum that isn't established keeps the requirement out of the mandatory coverage numerator. The explanation retains the self-report or all period citations.
 

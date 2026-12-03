@@ -66,13 +66,12 @@ class _DraftRequirementFields(_ModelOutput):
 class _DraftExperienceRequirement(_DraftRequirementFields):
     kind: Literal["experience"]
     min_years: float | None = Field(default=None, gt=0.0, allow_inf_nan=False)
-    duration_basis: Literal["linked_assertion", "employment_history"] = "linked_assertion"
+    duration_basis: Literal["linked_assertion", "employment_history"] | None = None
 
 
 class _DraftNonExperienceRequirement(_DraftRequirementFields):
     kind: Literal["skill", "education", "leadership", "achievement"]
     min_years: None = None
-    duration_basis: Literal["linked_assertion"] = "linked_assertion"
 
 
 def _use_plain_any_of(schema: dict[str, Any]) -> None:
@@ -183,7 +182,7 @@ def _assemble_profile(
 
         requirements.append(
             Requirement(
-                **draft.model_dump(exclude={"options", "substitutes", "source_lines"}),
+                **draft.model_dump(exclude={"options", "substitutes", "source_lines"}, exclude_none=True),
                 requirement_id=requirement_id,
                 quote=quote,
                 status="active" if draft.provenance == "jd_qualification" else "inactive",
