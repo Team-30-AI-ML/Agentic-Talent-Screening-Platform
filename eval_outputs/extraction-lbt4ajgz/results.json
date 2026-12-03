@@ -1,0 +1,618 @@
+{
+  "schema_version": 1,
+  "suite": "extraction",
+  "suite_version": "l2-reference-v1",
+  "metric_version": "l2-normalized-exact-v1",
+  "is_example": false,
+  "revision": "8e0514e29b65c9cf07d8a27fc12708aa09b41dff-dirty",
+  "dataset": "l2-extraction-test",
+  "dataset_version": "1",
+  "dataset_sha256": "8b67348d1187387f42bb8f0f7f6705b797f97861a8d9aac30fa192e2569ff79d",
+  "annotation_version": "l2-facts-v1",
+  "split": "test",
+  "label_origins": {
+    "model": 40
+  },
+  "seed": 0,
+  "status": "complete",
+  "measurement_error": null,
+  "variants": [
+    {
+      "id": "luna",
+      "description": "L2 extraction with the selected model; L1b uses qwen/qwen3.8-flash. No L3.",
+      "execution": "hosted",
+      "model": "openai/gpt-6-luna"
+    }
+  ],
+  "cases": [
+    {
+      "case_id": "r-002",
+      "group_id": "g-002",
+      "condition": "pdf-typical",
+      "variant": "luna",
+      "seconds": 24.154753500013612,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-003",
+      "group_id": "g-003",
+      "condition": "pdf-typical",
+      "variant": "luna",
+      "seconds": 29.730697500053793,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-004",
+      "group_id": "g-004",
+      "condition": "pdf-long-dense",
+      "variant": "luna",
+      "seconds": 47.69655520003289,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-005",
+      "group_id": "g-005",
+      "condition": "pdf-typical",
+      "variant": "luna",
+      "seconds": 17.812452199985273,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-007",
+      "group_id": "g-007",
+      "condition": "pdf-typical",
+      "variant": "luna",
+      "seconds": 24.40048110007774,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-008",
+      "group_id": "g-008",
+      "condition": "pdf-long-dense",
+      "variant": "luna",
+      "seconds": 34.45985460001975,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-009",
+      "group_id": "g-009",
+      "condition": "pdf-typical",
+      "variant": "luna",
+      "seconds": 22.49815760005731,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-010",
+      "group_id": "g-010",
+      "condition": "pdf-long-dense",
+      "variant": "luna",
+      "seconds": 30.078972699935548,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-011",
+      "group_id": "g-009",
+      "condition": "pdf-typical-2",
+      "variant": "luna",
+      "seconds": 24.427602100069635,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-012",
+      "group_id": "g-012",
+      "condition": "pdf-typical",
+      "variant": "luna",
+      "seconds": 21.076069799950346,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-013",
+      "group_id": "g-013",
+      "condition": "pdf-typical",
+      "variant": "luna",
+      "seconds": 31.873025899985805,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-014",
+      "group_id": "g-014",
+      "condition": "pdf-typical",
+      "variant": "luna",
+      "seconds": 25.538791200029664,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-015",
+      "group_id": "g-015",
+      "condition": "pdf-short",
+      "variant": "luna",
+      "seconds": 15.62920359999407,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-016",
+      "group_id": "g-016",
+      "condition": "pdf-short",
+      "variant": "luna",
+      "seconds": 15.81659399997443,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-017",
+      "group_id": "g-017",
+      "condition": "pdf-long-dense",
+      "variant": "luna",
+      "seconds": 24.77474479994271,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-018",
+      "group_id": "g-018",
+      "condition": "pdf-typical",
+      "variant": "luna",
+      "seconds": 27.960651300032623,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-019",
+      "group_id": "g-019",
+      "condition": "pdf-long-dense",
+      "variant": "luna",
+      "seconds": 41.53386550000869,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-021",
+      "group_id": "g-021",
+      "condition": "pdf-short",
+      "variant": "luna",
+      "seconds": 18.531957400031388,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-022",
+      "group_id": "g-022",
+      "condition": "pdf-typical",
+      "variant": "luna",
+      "seconds": 29.944005400058813,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-023",
+      "group_id": "g-023",
+      "condition": "pdf-typical",
+      "variant": "luna",
+      "seconds": 23.420235399971716,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-024",
+      "group_id": "g-024",
+      "condition": "pdf-typical",
+      "variant": "luna",
+      "seconds": 18.826096499920823,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-025",
+      "group_id": "g-025",
+      "condition": "pdf-typical",
+      "variant": "luna",
+      "seconds": 22.985790600068867,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-026",
+      "group_id": "g-026",
+      "condition": "pdf-long-dense",
+      "variant": "luna",
+      "seconds": 36.389328800025396,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-027",
+      "group_id": "g-027",
+      "condition": "pdf-typical",
+      "variant": "luna",
+      "seconds": 37.34363170003053,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-028",
+      "group_id": "g-028",
+      "condition": "pdf-typical",
+      "variant": "luna",
+      "seconds": 23.764343100017868,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-030",
+      "group_id": "g-030",
+      "condition": "pdf-typical",
+      "variant": "luna",
+      "seconds": 25.405766100040637,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-031",
+      "group_id": "g-031",
+      "condition": "docx-long-dense",
+      "variant": "luna",
+      "seconds": 30.04101929999888,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-032",
+      "group_id": "g-032",
+      "condition": "docx-long-dense",
+      "variant": "luna",
+      "seconds": 24.53913549997378,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-035",
+      "group_id": "g-008",
+      "condition": "docx-long-dense",
+      "variant": "luna",
+      "seconds": 32.834829100058414,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-036",
+      "group_id": "g-036",
+      "condition": "docx-typical",
+      "variant": "luna",
+      "seconds": 19.19322600006126,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-037",
+      "group_id": "g-037",
+      "condition": "docx-short",
+      "variant": "luna",
+      "seconds": 13.2256774000125,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-040",
+      "group_id": "g-040",
+      "condition": "docx-typical",
+      "variant": "luna",
+      "seconds": 24.111493800068274,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-041",
+      "group_id": "g-041",
+      "condition": "txt-typical",
+      "variant": "luna",
+      "seconds": 22.137670299969614,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-042",
+      "group_id": "g-010",
+      "condition": "txt-long-dense",
+      "variant": "luna",
+      "seconds": 28.73411840002518,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-043",
+      "group_id": "g-008",
+      "condition": "txt-long-dense",
+      "variant": "luna",
+      "seconds": 37.19282310002018,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-044",
+      "group_id": "g-044",
+      "condition": "txt-typical",
+      "variant": "luna",
+      "seconds": 20.24307550000958,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-045",
+      "group_id": "g-045",
+      "condition": "txt-typical",
+      "variant": "luna",
+      "seconds": 93.2528178000357,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-046",
+      "group_id": "g-046",
+      "condition": "txt-typical",
+      "variant": "luna",
+      "seconds": 26.56016200000886,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-049",
+      "group_id": "g-049",
+      "condition": "txt-typical",
+      "variant": "luna",
+      "seconds": 26.209700399893336,
+      "status": "ok",
+      "error_code": null
+    },
+    {
+      "case_id": "r-050",
+      "group_id": "g-050",
+      "condition": "txt-typical",
+      "variant": "luna",
+      "seconds": 30.31076150003355,
+      "status": "ok",
+      "error_code": null
+    }
+  ],
+  "metrics": [
+    {
+      "id": "l2_output_rate",
+      "variant": "luna",
+      "value": 1.0,
+      "unit": "fraction",
+      "n": 40,
+      "total": null,
+      "interval": null
+    },
+    {
+      "id": "l2_precision",
+      "variant": "luna",
+      "value": 0.2552278820375335,
+      "unit": "fraction",
+      "n": 1865,
+      "total": null,
+      "interval": null
+    },
+    {
+      "id": "l2_recall",
+      "variant": "luna",
+      "value": 0.4027072758037225,
+      "unit": "fraction",
+      "n": 1182,
+      "total": 1182,
+      "interval": null
+    },
+    {
+      "id": "l2_all_case_recall",
+      "variant": "luna",
+      "value": 0.4027072758037225,
+      "unit": "fraction",
+      "n": 1182,
+      "total": null,
+      "interval": null
+    },
+    {
+      "id": "l2_f1",
+      "variant": "luna",
+      "value": 0.3124384640630128,
+      "unit": "fraction",
+      "n": 40,
+      "total": 40,
+      "interval": null
+    },
+    {
+      "id": "l2_precision_skill",
+      "variant": "luna",
+      "value": 0.6334776334776335,
+      "unit": "fraction",
+      "n": 693,
+      "total": null,
+      "interval": null
+    },
+    {
+      "id": "l2_recall_skill",
+      "variant": "luna",
+      "value": 0.646539027982327,
+      "unit": "fraction",
+      "n": 679,
+      "total": 679,
+      "interval": null
+    },
+    {
+      "id": "l2_all_case_recall_skill",
+      "variant": "luna",
+      "value": 0.646539027982327,
+      "unit": "fraction",
+      "n": 679,
+      "total": null,
+      "interval": null
+    },
+    {
+      "id": "l2_f1_skill",
+      "variant": "luna",
+      "value": 0.6399416909620991,
+      "unit": "fraction",
+      "n": 39,
+      "total": 40,
+      "interval": null
+    },
+    {
+      "id": "l2_precision_certification",
+      "variant": "luna",
+      "value": 0.38,
+      "unit": "fraction",
+      "n": 50,
+      "total": null,
+      "interval": null
+    },
+    {
+      "id": "l2_recall_certification",
+      "variant": "luna",
+      "value": 0.4418604651162791,
+      "unit": "fraction",
+      "n": 43,
+      "total": 43,
+      "interval": null
+    },
+    {
+      "id": "l2_all_case_recall_certification",
+      "variant": "luna",
+      "value": 0.4418604651162791,
+      "unit": "fraction",
+      "n": 43,
+      "total": null,
+      "interval": null
+    },
+    {
+      "id": "l2_f1_certification",
+      "variant": "luna",
+      "value": 0.40860215053763443,
+      "unit": "fraction",
+      "n": 16,
+      "total": 40,
+      "interval": null
+    },
+    {
+      "id": "l2_precision_experience",
+      "variant": "luna",
+      "value": 0.014285714285714285,
+      "unit": "fraction",
+      "n": 910,
+      "total": null,
+      "interval": null
+    },
+    {
+      "id": "l2_recall_experience",
+      "variant": "luna",
+      "value": 0.04391891891891892,
+      "unit": "fraction",
+      "n": 296,
+      "total": 296,
+      "interval": null
+    },
+    {
+      "id": "l2_all_case_recall_experience",
+      "variant": "luna",
+      "value": 0.04391891891891892,
+      "unit": "fraction",
+      "n": 296,
+      "total": null,
+      "interval": null
+    },
+    {
+      "id": "l2_f1_experience",
+      "variant": "luna",
+      "value": 0.02155887230514096,
+      "unit": "fraction",
+      "n": 40,
+      "total": 40,
+      "interval": null
+    },
+    {
+      "id": "l2_precision_education",
+      "variant": "luna",
+      "value": 0.02459016393442623,
+      "unit": "fraction",
+      "n": 122,
+      "total": null,
+      "interval": null
+    },
+    {
+      "id": "l2_recall_education",
+      "variant": "luna",
+      "value": 0.02702702702702703,
+      "unit": "fraction",
+      "n": 111,
+      "total": 111,
+      "interval": null
+    },
+    {
+      "id": "l2_all_case_recall_education",
+      "variant": "luna",
+      "value": 0.02702702702702703,
+      "unit": "fraction",
+      "n": 111,
+      "total": null,
+      "interval": null
+    },
+    {
+      "id": "l2_f1_education",
+      "variant": "luna",
+      "value": 0.02575107296137339,
+      "unit": "fraction",
+      "n": 40,
+      "total": 40,
+      "interval": null
+    },
+    {
+      "id": "l2_precision_project",
+      "variant": "luna",
+      "value": 0.022222222222222223,
+      "unit": "fraction",
+      "n": 90,
+      "total": null,
+      "interval": null
+    },
+    {
+      "id": "l2_recall_project",
+      "variant": "luna",
+      "value": 0.03773584905660377,
+      "unit": "fraction",
+      "n": 53,
+      "total": 53,
+      "interval": null
+    },
+    {
+      "id": "l2_all_case_recall_project",
+      "variant": "luna",
+      "value": 0.03773584905660377,
+      "unit": "fraction",
+      "n": 53,
+      "total": null,
+      "interval": null
+    },
+    {
+      "id": "l2_f1_project",
+      "variant": "luna",
+      "value": 0.027972027972027972,
+      "unit": "fraction",
+      "n": 18,
+      "total": 40,
+      "interval": null
+    }
+  ],
+  "targets": [],
+  "judge": null
+}
