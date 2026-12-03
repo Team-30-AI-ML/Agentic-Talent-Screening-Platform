@@ -140,6 +140,10 @@ def default_llm_model() -> str:
     return LLMSettings().llm_model
 
 
+def openrouter_configured() -> bool:
+    return LLMSettings().openrouter_api_key is not None
+
+
 def _retry_delay(attempt: int, response: requests.Response | None) -> float:
     """Honour a numeric Retry-After header, else exponential backoff with jitter."""
     retry_after = response.headers.get("Retry-After") if response is not None else None

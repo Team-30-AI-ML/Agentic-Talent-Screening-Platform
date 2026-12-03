@@ -13,6 +13,13 @@ from agentic_talent_screener.evaluation_v2.runner import RunError, run_suite
 DATASET = Path(__file__).resolve().parents[2] / "src/agentic_talent_screener/evaluation_v2/datasets/jd_analysis"
 
 
+def test_jd_analysis_registers_haiku_variant():
+    variants = {variant.id: variant for variant in LAYERS["jd-analysis"].suite.variants}
+
+    assert variants["haiku"].model == "anthropic/claude-haiku-5.5"
+    assert variants["haiku"].execution == "hosted"
+
+
 def test_synthetic_jd_dataset_has_four_variations_per_role():
     suite = LAYERS["jd-analysis"].suite
     dataset = load_dataset(DATASET, suite)

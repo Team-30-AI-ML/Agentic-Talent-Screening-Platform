@@ -255,7 +255,7 @@ Each layer must be measurable on its own.
 
 **Baselines:** plain keyword match and plain embedding match (for ranking), and a naive single-prompt LLM screener (for robustness, per the §2.1 example).
 
-**Framework status:** [`evaluation_v2`](docs/EVALUATION_V2.md) registers all nine evaluation areas and provides shared dataset, execution, metric, and optional judge contracts. The bundled offline ranking example uses a single synthetic pool and preset matcher links. The JD-analysis reliability suite compares hosted models on 12 synthetic JDs and measures draft validity and recovery of labelled requirements; the human-labelled benchmark and the O*NET comparison in the table are still planned. The table above describes the evaluation plan.
+**Framework status:** [`evaluation_v2`](docs/EVALUATION_V2.md) registers all nine evaluation areas and provides shared dataset, execution, metric, and optional judge contracts. The bundled offline ranking example uses a single synthetic pool and preset matcher links. The JD-analysis reliability suite compares hosted models on 12 synthetic JDs and measures draft validity and recovery of labelled requirements; the human-labelled benchmark and the O*NET comparison in the table are still planned. The Efficiency suite compares four hosted models on L0–L3 intake. See the [held-out results](docs/EFFICIENCY_EVALUATION.md). No model met the latency target in that run. The table above describes the evaluation plan.
 
 ## 9. Data
 

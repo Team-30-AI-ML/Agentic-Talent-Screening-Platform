@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Evaluation report: efficiency</title>
+  <style>
+  :root { color-scheme: light; font-family: system-ui, sans-serif;
+    color: #152534; background: #f3f6fa; }
+  body { margin: 0; }
+  main { max-width: 76rem; margin: auto; padding: 1.5rem; }
+  header, section, details { background: white; border: 1px solid #d5dee7; border-radius: .6rem;
+    margin-bottom: 1rem; padding: 1.25rem; }
+  header { border-top: 4px solid #1d5b79; }
+  h1, h2 { margin: 0 0 .75rem; line-height: 1.2; overflow-wrap: anywhere; }
+  p { margin: .6rem 0; }
+  a { color: #165477; }
+  nav { display: flex; gap: 1rem; flex-wrap: wrap; margin-top: 1rem; }
+  .muted { color: #45596a; }
+  .status { display: inline-block; font-weight: bold; border-radius: .3rem; padding: .2rem .55rem;
+    background: #daefe2; color: #194429; }
+  .status.partial { background: #fff0cf; color: #683d06; }
+  .notice { border-left: 3px solid #9a5a18; padding-left: .75rem; }
+  .table-scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; text-align: left; }
+  th, td { padding: .6rem; border-bottom: 1px solid #d5dee7; vertical-align: top; white-space: pre-line; }
+  thead th { background: #e9f0f6; }
+  dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .35rem 1rem; }
+  dt, summary { font-weight: bold; }
+  dd { margin: 0; overflow-wrap: anywhere; }
+  summary { cursor: pointer; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <p class="muted">Evaluation report</p>
+    <h1>efficiency</h1>
+    <p><span class="status complete">Complete</span></p>
+    <p>Dataset <strong>intake-efficiency-replacement</strong> · Version 1
+      · Split calibration</p>
+    <p>Case executions: ok: 40</p>
+
+    <nav aria-label="Other report formats"><a href="results.json">JSON results</a>
+      <a href="report.md">Markdown report</a></nav>
+  </header>
+  <section><h2>Metrics by variant</h2><div class="table-scroll"><table><thead><tr><th scope="col">Metric</th><th scope="col">luna</th><th scope="col">deepseek</th><th scope="col">qwen</th><th scope="col">haiku</th></tr></thead><tbody><tr><th scope="row">intake_median_seconds</th><td>34.914 seconds
+10 / 10 measured</td><td>33.36 seconds
+9 / 10 measured</td><td>32.148 seconds
+10 / 10 measured</td><td>25.559 seconds
+10 / 10 measured</td></tr><tr><th scope="row">intake_p95_seconds</th><td>66.754 seconds
+10 / 10 measured</td><td>67.884 seconds
+9 / 10 measured</td><td>44.636 seconds
+10 / 10 measured</td><td>37.067 seconds
+10 / 10 measured</td></tr><tr><th scope="row">intake_max_seconds</th><td>66.754 seconds
+10 / 10 measured</td><td>67.884 seconds
+9 / 10 measured</td><td>44.636 seconds
+10 / 10 measured</td><td>37.067 seconds
+10 / 10 measured</td></tr><tr><th scope="row">early_stop_median_seconds</th><td>Not measured
+0 / 0 measured</td><td>Not measured
+0 / 0 measured</td><td>Not measured
+0 / 0 measured</td><td>Not measured
+0 / 0 measured</td></tr><tr><th scope="row">normal_completed_rate</th><td>1 fraction
+10 / 10 measured</td><td>0.9 fraction
+10 / 10 measured</td><td>1 fraction
+10 / 10 measured</td><td>1 fraction
+10 / 10 measured</td></tr><tr><th scope="row">intake_under_20_seconds_rate</th><td>0.1 fraction
+10 / 10 measured</td><td>0.22222 fraction
+9 / 10 measured</td><td>0.2 fraction
+10 / 10 measured</td><td>0.1 fraction
+10 / 10 measured</td></tr><tr><th scope="row">normal_review_rate</th><td>0 fraction
+10 / 10 measured</td><td>0.1 fraction
+10 / 10 measured</td><td>0 fraction
+10 / 10 measured</td><td>0 fraction
+10 / 10 measured</td></tr><tr><th scope="row">normal_quarantine_rate</th><td>0 fraction
+10 / 10 measured</td><td>0 fraction
+10 / 10 measured</td><td>0 fraction
+10 / 10 measured</td><td>0 fraction
+10 / 10 measured</td></tr><tr><th scope="row">normal_degraded_rate</th><td>0 fraction
+10 / 10 measured</td><td>0 fraction
+10 / 10 measured</td><td>0 fraction
+10 / 10 measured</td><td>0 fraction
+10 / 10 measured</td></tr><tr><th scope="row">expected_early_stop_rate</th><td>Not measured
+0 / 0 measured</td><td>Not measured
+0 / 0 measured</td><td>Not measured
+0 / 0 measured</td><td>Not measured
+0 / 0 measured</td></tr><tr><th scope="row">observed_case_rate</th><td>1 fraction
+10 / 10 measured</td><td>1 fraction
+10 / 10 measured</td><td>1 fraction
+10 / 10 measured</td><td>1 fraction
+10 / 10 measured</td></tr></tbody></table></div></section>
+  <section><h2>Targets</h2><p class="muted">No targets defined.</p></section>
+
+  <details><summary>Case details (40 executions)</summary><div class="table-scroll"><table><thead><tr><th scope="col">Case</th><th scope="col">Group</th><th scope="col">Condition</th><th scope="col">Variant</th><th scope="col">Status</th><th scope="col">Seconds</th><th scope="col">Failure code</th></tr></thead><tbody><tr><th scope="row">r-001</th><td>g-001</td><td>pdf-long-dense</td><td>luna</td><td>ok</td><td>59.903</td><td>—</td></tr><tr><th scope="row">r-006</th><td>g-006</td><td>pdf-short</td><td>luna</td><td>ok</td><td>21.913</td><td>—</td></tr><tr><th scope="row">r-020</th><td>g-020</td><td>pdf-typical</td><td>luna</td><td>ok</td><td>42.76</td><td>—</td></tr><tr><th scope="row">r-029</th><td>g-029</td><td>pdf-short</td><td>luna</td><td>ok</td><td>27.069</td><td>—</td></tr><tr><th scope="row">r-033</th><td>g-029</td><td>docx-short</td><td>luna</td><td>ok</td><td>24.68</td><td>—</td></tr><tr><th scope="row">r-034</th><td>g-034</td><td>docx-typical</td><td>luna</td><td>ok</td><td>48.329</td><td>—</td></tr><tr><th scope="row">r-038</th><td>g-006</td><td>docx-short</td><td>luna</td><td>ok</td><td>18.625</td><td>—</td></tr><tr><th scope="row">r-039</th><td>g-029</td><td>docx-short-2</td><td>luna</td><td>ok</td><td>21.515</td><td>—</td></tr><tr><th scope="row">r-047</th><td>g-001</td><td>txt-long-dense</td><td>luna</td><td>ok</td><td>60.54</td><td>—</td></tr><tr><th scope="row">r-048</th><td>g-034</td><td>txt-typical</td><td>luna</td><td>ok</td><td>66.754</td><td>—</td></tr><tr><th scope="row">r-001</th><td>g-001</td><td>pdf-long-dense</td><td>deepseek</td><td>ok</td><td>23.831</td><td>—</td></tr><tr><th scope="row">r-006</th><td>g-006</td><td>pdf-short</td><td>deepseek</td><td>ok</td><td>16.652</td><td>—</td></tr><tr><th scope="row">r-020</th><td>g-020</td><td>pdf-typical</td><td>deepseek</td><td>ok</td><td>27.234</td><td>—</td></tr><tr><th scope="row">r-029</th><td>g-029</td><td>pdf-short</td><td>deepseek</td><td>ok</td><td>67.884</td><td>—</td></tr><tr><th scope="row">r-033</th><td>g-029</td><td>docx-short</td><td>deepseek</td><td>ok</td><td>10.942</td><td>—</td></tr><tr><th scope="row">r-034</th><td>g-034</td><td>docx-typical</td><td>deepseek</td><td>ok</td><td>63.465</td><td>—</td></tr><tr><th scope="row">r-038</th><td>g-006</td><td>docx-short</td><td>deepseek</td><td>ok</td><td>34.559</td><td>—</td></tr><tr><th scope="row">r-039</th><td>g-029</td><td>docx-short-2</td><td>deepseek</td><td>ok</td><td>36.986</td><td>—</td></tr><tr><th scope="row">r-047</th><td>g-001</td><td>txt-long-dense</td><td>deepseek</td><td>ok</td><td>33.36</td><td>—</td></tr><tr><th scope="row">r-048</th><td>g-034</td><td>txt-typical</td><td>deepseek</td><td>ok</td><td>50.798</td><td>—</td></tr><tr><th scope="row">r-001</th><td>g-001</td><td>pdf-long-dense</td><td>qwen</td><td>ok</td><td>33.242</td><td>—</td></tr><tr><th scope="row">r-006</th><td>g-006</td><td>pdf-short</td><td>qwen</td><td>ok</td><td>19.694</td><td>—</td></tr><tr><th scope="row">r-020</th><td>g-020</td><td>pdf-typical</td><td>qwen</td><td>ok</td><td>44.636</td><td>—</td></tr><tr><th scope="row">r-029</th><td>g-029</td><td>pdf-short</td><td>qwen</td><td>ok</td><td>24.763</td><td>—</td></tr><tr><th scope="row">r-033</th><td>g-029</td><td>docx-short</td><td>qwen</td><td>ok</td><td>19.593</td><td>—</td></tr><tr><th scope="row">r-034</th><td>g-034</td><td>docx-typical</td><td>qwen</td><td>ok</td><td>32.781</td><td>—</td></tr><tr><th scope="row">r-038</th><td>g-006</td><td>docx-short</td><td>qwen</td><td>ok</td><td>31.527</td><td>—</td></tr><tr><th scope="row">r-039</th><td>g-029</td><td>docx-short-2</td><td>qwen</td><td>ok</td><td>26.012</td><td>—</td></tr><tr><th scope="row">r-047</th><td>g-001</td><td>txt-long-dense</td><td>qwen</td><td>ok</td><td>39.526</td><td>—</td></tr><tr><th scope="row">r-048</th><td>g-034</td><td>txt-typical</td><td>qwen</td><td>ok</td><td>32.769</td><td>—</td></tr><tr><th scope="row">r-001</th><td>g-001</td><td>pdf-long-dense</td><td>haiku</td><td>ok</td><td>26.417</td><td>—</td></tr><tr><th scope="row">r-006</th><td>g-006</td><td>pdf-short</td><td>haiku</td><td>ok</td><td>27.44</td><td>—</td></tr><tr><th scope="row">r-020</th><td>g-020</td><td>pdf-typical</td><td>haiku</td><td>ok</td><td>22.741</td><td>—</td></tr><tr><th scope="row">r-029</th><td>g-029</td><td>pdf-short</td><td>haiku</td><td>ok</td><td>20.008</td><td>—</td></tr><tr><th scope="row">r-033</th><td>g-029</td><td>docx-short</td><td>haiku</td><td>ok</td><td>26.346</td><td>—</td></tr><tr><th scope="row">r-034</th><td>g-034</td><td>docx-typical</td><td>haiku</td><td>ok</td><td>21.847</td><td>—</td></tr><tr><th scope="row">r-038</th><td>g-006</td><td>docx-short</td><td>haiku</td><td>ok</td><td>24.772</td><td>—</td></tr><tr><th scope="row">r-039</th><td>g-029</td><td>docx-short-2</td><td>haiku</td><td>ok</td><td>16.606</td><td>—</td></tr><tr><th scope="row">r-047</th><td>g-001</td><td>txt-long-dense</td><td>haiku</td><td>ok</td><td>31.725</td><td>—</td></tr><tr><th scope="row">r-048</th><td>g-034</td><td>txt-typical</td><td>haiku</td><td>ok</td><td>37.067</td><td>—</td></tr></tbody></table></div></details>
+  <details><summary>Variants</summary><div class="table-scroll"><table><thead><tr><th scope="col">Variant</th><th scope="col">Description</th><th scope="col">Execution</th><th scope="col">Model</th></tr></thead><tbody><tr><th scope="row">luna</th><td>Production intake with the selected model for both L1b and L2. L3 uses OpenRouter Decisions (liquid/d1.2-ultra) with the production chat fallback (deepseek/deepseek-v4.1-flash-1017).</td><td>hosted</td><td>openai/gpt-6-luna</td></tr><tr><th scope="row">deepseek</th><td>Production intake with the selected model for both L1b and L2. L3 uses OpenRouter Decisions (liquid/d1.2-ultra) with the production chat fallback (deepseek/deepseek-v4.1-flash-1017).</td><td>hosted</td><td>deepseek/deepseek-v4.1-flash-1017</td></tr><tr><th scope="row">qwen</th><td>Production intake with the selected model for both L1b and L2. L3 uses OpenRouter Decisions (liquid/d1.2-ultra) with the production chat fallback (deepseek/deepseek-v4.1-flash-1017).</td><td>hosted</td><td>qwen/qwen3.8-flash</td></tr><tr><th scope="row">haiku</th><td>Production intake with the selected model for both L1b and L2. L3 uses OpenRouter Decisions (liquid/d1.2-ultra) with the production chat fallback (deepseek/deepseek-v4.1-flash-1017).</td><td>hosted</td><td>anthropic/claude-haiku-5.5</td></tr></tbody></table></div></details>
+  <details><summary>Run provenance</summary><dl><dt>Suite version</dt><dd>intake-pilot-v2</dd><dt>Metric version</dt><dd>intake-latency-v1</dd><dt>Dataset SHA-256</dt><dd>0debdd18f5a866ee05ea92db43c1bed6fc6112da4a34fa6bc8dd44c0910c67b3</dd><dt>Annotation version</dt><dd>—</dd><dt>Label origins</dt><dd>Unlabelled</dd><dt>Code revision</dt><dd>6c67c98599bf912b412b3fbe32dcb74574be3e6a-dirty</dd><dt>Seed</dt><dd>0</dd></dl></details>
+</main>
+</body>
+</html>
