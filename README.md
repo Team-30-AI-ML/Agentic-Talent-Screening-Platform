@@ -154,6 +154,8 @@ uv run python -m agentic_talent_screener.workflow.worker --once
 
 The API and worker share `.ats/workflow.sqlite3` by default. Set the same `ATS_WORKFLOW_DB` value in both processes to use another SQLite file. Logs are written to the console and, by default, `.ats/logs/server.log` and `.ats/logs/worker.log`; override that location with `ATS_LOG_DIR`.
 
+Container deployments can set `ATS_WORKER_CONCURRENCY` to run a small pool of independent durable workers (default `1`, permitted `1`–`8`). Start with `2`; each worker claims one leased task and sends one candidate at a time to L0–L3, so no model prompt combines candidates. SQLite still serializes brief writes, and the model provider may impose its own rate limit, so raise this setting only after measuring your provider and host. Local development can equivalently start the worker command in separate terminals against the same database.
+
 ### 3. Start the React HR workspace
 
 In a third terminal:
@@ -383,6 +385,7 @@ For release mechanics, the GitHub Actions workflow tests the project, builds the
 | `ATS_ENVIRONMENT` | Runtime environment; the container requires workflow tokens when set to `production`. | `dev` |
 | `ATS_WORKFLOW_DB` | Shared SQLite database path for API and worker. | `.ats/workflow.sqlite3` |
 | `ATS_LOG_DIR` | Directory for server and worker logs. | `.ats/logs` |
+| `ATS_WORKER_CONCURRENCY` | Number of durable worker processes started by `deploy/start.sh`; use a small bounded pool. | `1` (allowed `1`–`8`) |
 | `OPENROUTER_API_KEY` | Credential for live OpenRouter model calls. | unset |
 | `ATS_LLM_MODEL` | Default OpenRouter model for callers that do not provide one. | `google/gemma-4-31b-it:free` |
 | `ATS_LLM_MAX_RETRIES` | Retry count for transient OpenRouter failures. | `4` |
