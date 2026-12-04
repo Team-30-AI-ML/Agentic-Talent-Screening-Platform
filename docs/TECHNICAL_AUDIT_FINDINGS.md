@@ -1,7 +1,7 @@
 # Technical Audit Findings — Team 30 (Agentic Talent Screener)
 
 **Audit Baseline:** `HEAD` (`03390d5`)  
-**Scope:** Independent adversarial technical, scientific, and production-readiness audit of `docs/FINAL_CAPSTONE_REPORT.md` against the actual codebase, tests, and committed experiment artifacts.
+**Scope:** Independent technical, scientific, and production-readiness audit of the capstone report's claims against the codebase, tests, and committed experiment artifacts.
 
 ---
 
@@ -19,7 +19,7 @@
 | **Explanation & Citation Audit** | Provide per-requirement cards & audit citations | `RankingResult.explanations` in `scorer.py`; `evaluation/explanation_audit.py` | `runs/eval_hardik/explanation_audit.*`, `tests/evaluation/test_fairness_and_explanation_eval.py` | Standalone `ExplanationAgent` is **not implemented**; `verify_candidate_faithfulness()` independently reconstructs score formulas from `explanations` + `ScoringConfig` (does not call `scorer.py`), but checks only final `fit_score`, not `raw_score`/`counterfactual_delta`; human `usefulness_rating_1_to_5` is empty | **Medium (Completeness):** Add `raw_score` check; collect human usefulness ratings; build `ExplanationAgent` |
 | **API Auth, Idempotency & Worker** | Bearer auth, atomic `Idempotency-Key`, async `202` SQLite worker | `api/app.py`, `api/routers/workflow.py`, `workflow/{storage,worker,intake,scoring,shortlists}.py`, `schema.sql` | `tests/api/test_workflow_api.py`, `test_health.py` | Single-node SQLite concurrency ceiling; bearer tokens are static JSON (`ATS_WORKFLOW_TOKENS`); upload/clearance separation-of-duties policy is open (`WEB_UI_FLOWS.md` §6) | **Medium (Scale/Governance):** Add PostgreSQL backend + RBAC/OIDC for multi-tenant prod |
 | **Frontend (`frontend/`)** | React 19 workspace for Requirements, Resumes, Intake Audit, Rankings & Shortlist | `frontend/src/{App,Requirements,Resumes,IntakeAudit,Rankings}.tsx` (`React 19.3.1`, `TS ~5.9.3`, `Vite 8.4.0`) | `npm run build` in CI (`build.yml`) | No automated browser E2E suite (Playwright/Cypress) committed | **Low:** Add smoke E2E test |
-| **Docker & Deployment** | Multi-arch CPU image + HTTPS VM deployment | `Dockerfile`, `docker-compose.yml`, `.github/workflows/{build,release-please}.yml`, `deploy/oracle/` | `tests/test_deploy_serve.py`; CI `/health` smoke test per arch | Two distinct VM targets exist (see §5 below); no load testing, SLA monitoring, or pen-testing | **Medium (Ops):** Document dual-target topology clearly; run load test |
+| **Docker & Deployment** | Multi-arch CPU image + HTTPS VM deployment | `Dockerfile`, `docker-compose.yml`, `.github/workflows/{build,release-please}.yml` | `tests/test_deploy_serve.py`; CI `/health` smoke test per arch | No load testing, SLA monitoring, or pen-testing | **Medium (Ops):** Run load tests |
 
 ---
 
@@ -70,10 +70,9 @@ $$\text{Fit Score} = \text{gate} \times \frac{\sum_{r \in \text{present}} w_r \,
 
 ---
 
-## 5. Deployment Contradiction Resolution & Production-Readiness Verdict
+## 5. Deployment & Production-Readiness Verdict
 
-- **DigitalOcean SSH vs. Oracle Cloud + Caddy:** Inspection of `.github/workflows/build.yml` (`deploy-droplet` job) and `deploy/oracle/{setup.sh,compose.yml,Caddyfile,ats-update.timer}` confirms these are **two separate, parallel deployment configurations**, not a contradiction:
-  1. `build.yml` pushes multi-arch (`amd64`/`arm64`) images to GHCR and SSH-deploys `:edge` to a DigitalOcean droplet (`DROPLET_HOST`) on `main` merges.
-  2. `deploy/oracle/` is a standalone, pull-based Oracle Cloud Always Free VM kit running Caddy HTTPS (`https://143.110.248.109.sslip.io/jobs`) that polls GHCR every 5 minutes via `ats-update.timer`.
+- **Audit baseline:** The repository contained two deployment configurations: the `deploy-droplet` SSH job and a standalone Oracle Cloud/Caddy kit that polled GHCR with a systemd timer. The presence of both configurations did not establish that both were running.
+- **Current deployment:** The sandbox at <https://143.110.248.109.sslip.io/> runs on DigitalOcean. `build.yml` publishes multi-arch images and deploys `edge` over SSH after merges to `main`. The Oracle kit is no longer shipped. See the [deployment guide](DEPLOY.md#deploy-to-the-digitalocean-droplet).
 - **Production-Readiness Verdict:** Calling the platform *"Production-Ready"* is **not defensible**. Due to unresolved pronoun/name/institution leakage, unpinned LLM sampling causing `-0.19` score swings, single-node SQLite locking, unimplemented `A6` JD-copy defense, static bearer tokens, and zero load/penetration/real-applicant testing, the accurate classification is:
   > **"Deployment-capable research prototype, not yet cleared for real-applicant production use pending resolution of identified fairness, privacy, and scoring-stability risks."**
