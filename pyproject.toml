@@ -1,6 +1,6 @@
 [project]
 name = "agentic-talent-screener"
-version = "0.1.0"
+version = "0.2.0"
 description = "Agentic LLM system that ranks job applicants on verifiable resume evidence and resists adversarial resumes."
 readme = "README.md"
 requires-python = ">=3.12"
