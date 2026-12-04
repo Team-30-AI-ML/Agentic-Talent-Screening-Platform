@@ -68,9 +68,6 @@ jobs:
           npm run build
           tar -czf ../dist/frontend-dist.tar.gz -C dist .
 
-      - name: Bundle the Oracle VM kit
-        run: tar -czf dist/oracle-vm-kit.tar.gz docker-compose.yml deploy/oracle
-
       - uses: actions/upload-artifact@v4
         with:
           name: platform-${{ github.run_id }}-${{ github.run_attempt }}

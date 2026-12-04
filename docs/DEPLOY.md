@@ -15,8 +15,8 @@ The whole platform ships as one unit: the FastAPI API, the durable worker and th
    - CI smoke-tests those exact pushed images. If both tests pass, it creates the multi-architecture `candidate`, `edge`, and commit-SHA tags from those digests. It does not rebuild the image.
    - CI copies the root Compose file to the DigitalOcean droplet and updates the running service to the `edge` image over SSH.
    - The separate [release-please](https://github.com/googleapis/release-please) workflow opens or updates a **"release X.Y.Z"** PR. That PR bumps `pyproject.toml` (and the project version in `uv.lock`) and updates `CHANGELOG.md`.
-4. **Merging the release PR** creates the GitHub Release. CI builds and attaches the wheel, sdist, frontend
-   bundle and Oracle VM kit. It adds `:X.Y.Z`, `:X.Y` and `:latest` tags to the image digest already built for
+4. **Merging the release PR** creates the GitHub Release. CI builds and attaches the wheel, sdist, and frontend
+   bundle. It adds `:X.Y.Z`, `:X.Y`, and `:latest` tags to the image digest already built for
    that release commit; it does not build another image.
 
 The version follows SemVer. Before 1.0, `feat` bumps the minor version, `fix` bumps the patch, and a breaking
@@ -73,53 +73,29 @@ Codespaces a month, which is about 60 hours on the default 2-core machine. Stop 
 - The deploy job preserves the existing `.env` and data volume. Keep the service's Compose project name and
   deployment directory stable so Compose continues to use the same named volume.
 
-## The shared sandbox: Oracle Cloud "Always Free" VM
+## Deploy to the DigitalOcean Droplet
 
-An always-on sandbox at a stable HTTPS address. It costs **$0** on Oracle's Always Free tier (Ampere ARM, up to 4
-cores and 24 GB RAM, with a persistent disk). The VM pulls images from ghcr.io, so CI needs no secrets or SSH
-access to it. The Oracle VM kit is a release artifact that contains the Compose file and setup assets.
+The shared HR workspace runs at <https://143.110.248.109.sslip.io/>. GitHub Actions deploys the tested `edge`
+image after merges to `main` using the `deploy-droplet` job in [`.github/workflows/build.yml`](../.github/workflows/build.yml).
 
-**One-time setup (VM owner):**
+**One-time setup (Droplet owner):**
 
-1. Create an Oracle Cloud account. A card is used for identity verification only, and Always Free resources are
-   not charged.
-2. Create the instance:
-   - **Compute → Instances → Create.**
-   - Image: **Ubuntu 24.04**. Shape: **VM.Standard.A1.Flex** with 4 OCPU and 24 GB (2 OCPU and 12 GB also work).
-   - Add your SSH key.
-   - If the region reports "out of capacity", retry later or pick another availability domain.
-3. Open the web ports in the subnet: **Networking → VCN → Security List → Add Ingress Rules**, source `0.0.0.0/0`,
-   TCP ports `80` and `443`.
-4. SSH in and run:
+1. Install Docker Engine and the Docker Compose plugin. Create the directory designated by `DROPLET_PATH` and
+   give the deploy user permission to write the Compose file there and run Docker Compose.
+2. Create a protected `.env` in that directory. Set `ATS_ENVIRONMENT=production` and `ATS_WORKFLOW_TOKENS`;
+   set `OPENROUTER_API_KEY` for live model calls. Keep these values on the host, out of the repository and logs.
+3. Configure the [GitHub Actions variables and SSH secrets](#one-time-repository-settings-owner).
+4. Configure a TLS-terminating reverse proxy to forward the workspace and API to the app on port `8000`.
+   Keep port `8000` off the public internet.
 
-   ```bash
-   git clone --depth 1 https://github.com/asinzuar/Agentic-Talent-Screening-Platform.git
-   sudo bash Agentic-Talent-Screening-Platform/deploy/oracle/setup.sh   # or: --domain ats.example.org
-   ```
+**Updates and operations:** CI copies only the root `docker-compose.yml`, then pulls and starts `ats` with
+`ATS_VERSION=edge`. The host's `.env` and the Compose-managed `ats-data` volume are preserved. Keep the
+deployment directory and Compose project name stable so the service continues to use the same volume.
+The next successful automatic deployment will replace a manually pinned image with `edge`.
 
-   The script installs Docker, opens 80/443 in the VM's firewall and installs `/opt/ats`. That holds the compose
-   file with the platform and Caddy for automatic HTTPS, plus a `.env` with a generated sign-in token. It
-   then starts everything. With no `--domain`, the site is `https://<ip-with-dashes>.sslip.io`, a free DNS name
-   for the VM's IP.
-5. Add the OpenRouter key: `sudo nano /opt/ats/.env` (`OPENROUTER_API_KEY=...`), then
-   `sudo systemctl start ats-update`. Read the sign-in token with
-   `sudo sed -n 's/^ATS_WORKFLOW_TOKENS=//p' /opt/ats/.env`.
-
-**Deployment:** `ats-update.timer` checks ghcr.io every 5 minutes and restarts the platform when a newer image is
-published. `ATS_VERSION` in `/opt/ats/.env` selects what the sandbox runs:
-- `edge`: every merge to main (the default)
-- `latest`: releases only
-- an exact version such as `0.2.0`: a pin
-
-Jobs and logs survive updates in `/opt/ats/data`.
-
-**Care:**
-- The sandbox runs with `ATS_ENVIRONMENT=production`: it refuses to start without sign-in tokens, and every API
-  call needs one.
-- Share the token only with the team. Resumes are candidates' personal data, so use synthetic resumes in the
-  sandbox until the team's data-handling policy is settled.
-- Oracle may reclaim an Always Free instance that stays almost idle for 7 days. Upgrading the account to
-  Pay-As-You-Go (still $0 within Always Free limits) prevents that.
+Verify `/health`, authenticated UI access, and worker task processing after updates. Use `docker compose logs -f ats`
+from the deployment directory to inspect logs. Back up `ats-data` before upgrades and use synthetic or otherwise
+authorized resumes until the team's data-handling policy is settled.
 
 ## Other hosts
 

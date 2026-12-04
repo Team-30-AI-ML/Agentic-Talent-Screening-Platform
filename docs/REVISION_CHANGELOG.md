@@ -1,6 +1,6 @@
-# Revision Changelog — `FINAL_CAPSTONE_REPORT.md` → `FINAL_CAPSTONE_REPORT_REVISED.md`
+# Capstone Report Revision Changelog
 
-`docs/FINAL_CAPSTONE_REPORT.md` is preserved untouched. All revisions below were applied in `docs/FINAL_CAPSTONE_REPORT_REVISED.md` based on the Phase 1–3 adversarial repository audit.
+The table records the revisions made to the capstone report following the Phase 1–3 adversarial repository audit. For the current DigitalOcean setup, see the [deployment guide](DEPLOY.md#deploy-to-the-digitalocean-droplet).
 
 | Section | Original Claim / Framing | Audited Finding | Revision Applied |
 |---|---|---|---|
@@ -11,5 +11,5 @@
 | **§3 (Exp D: Explanations)** | Emphasised `100%` faithfulness and `16/18` live verified | `verify_candidate_faithfulness()` checks `fit_score`/`gate`/`tier` independently, not `raw_score`; `usefulness_rating_1_to_5` is completely empty | Clarified faithfulness scope (`fit_score` vs `raw_score`) and explicitly stated zero human usefulness evaluation exists |
 | **§3 (Exp E: Ranking)** | Cited `NDCG@5 = 1.000` vs `0.557`/`0.587` | Evaluated on `N=6` synthetic pool with same-team hand-authored labels; 100-PDF benchmark & load test absent | Classified `eval_harness.py` as synthetic mechanics proof only; explicitly marked 100-resume throughput & load testing **Not established** |
 | **§2.2 & §3 (Scoring)** | Stated formula without detailing missing-kind denominator or partial-coverage gaming | `_source_missing()` excludes a requirement only if `credit == 0` AND kind absent from `extracted_kinds` | Added exact missing-kind semantics, anti-gaming explanation, and **worked numerical comparison (`C-0101` = `0.916667` vs `C-0110` = `0.375000`)** |
-| **§4 (Deployment)** | Mentioned both DigitalOcean SSH and Oracle Cloud Caddy without explaining relationship | `.github/workflows/build.yml` (`deploy-droplet`) and `deploy/oracle/` are two separate parallel deployment setups | Explicitly explained dual-target architecture (`build.yml` SSH push to DO vs `deploy/oracle/` 5-min GHCR pull behind Caddy) |
+| **§4 (Deployment)** | Mentioned both DigitalOcean SSH and Oracle Cloud Caddy without explaining the relationship | The audit baseline contained two configurations: `.github/workflows/build.yml` (`deploy-droplet`) and the legacy `deploy/oracle/` kit | Distinguished the CI SSH deployment from the legacy kit's five-minute GHCR polling; the kit was later removed |
 | **Across Report** | Narrative status mixed verified and unverified items | Required formal 3-tier evidence status & research framing | Added explicit **Research Questions, Hypotheses, 3-Tier Evidence-Status Classification (`Demonstrated` / `Observed but unresolved` / `Not established`)**, and **exact skipped-test details (`284 passed, 2 skipped` Ollama live tests)** |

@@ -12,6 +12,7 @@ The system supports—not replaces—human hiring decisions. A human must approv
 - [Repository structure](#repository-structure)
 - [Prerequisites and setup](#prerequisites-and-setup)
 - [Run the application](#run-the-application)
+- [What’s implemented](#whats-implemented)
 - [Use the application](#use-the-application)
 - [Test the application](#test-the-application)
 - [Run individual agents](#run-individual-agents)
@@ -33,34 +34,44 @@ Security findings, holds, quarantines, matching failures, and unranked candidate
 
 ## Repository structure
 
+Key paths in the checkout (not an exhaustive file list):
+
 ```text
 .
 ├── src/agentic_talent_screener/
-│   ├── api/                  # FastAPI application and versioned job-workflow routes
-│   ├── workflow/             # SQLite persistence, durable tasks, intake, scoring, shortlists
-│   ├── ranking/              # Match schemas, matchers, scoring, audit ledger, evaluation harness
-│   ├── resume_intake/        # L0–L3 intake, grounding, risk, PII, and ranking adapter
-│   ├── evaluation/           # L3 NLI data preparation, replay, and training utilities
-│   ├── job_analysis.py       # Job-description to unapproved requirements-profile agent/CLI
-│   └── llm.py                # Centralised OpenRouter client and optional local L3 backend
-├── frontend/                 # React 19 + TypeScript + Vite HR workspace
-│   └── src/                  # Requirements, resumes, rankings, and shortlist screens
-├── tests/                    # Unit, API/workflow, ranking, intake, and evaluation tests
-├── docs/                     # API, UI-flow, data-model, scoring, and integration documentation
-├── synthetic_test_data/      # Safe fixtures for local live smoke tests
-├── data/                     # Synthetic/public evaluation datasets (where present)
-├── runs/                     # Generated evaluation outputs; not required to run the app
-├── deploy/                   # Container start scripts, Codespaces, and Oracle VM deployment assets
-├── Dockerfile                 # Single-image build: frontend, API, and durable worker
-├── docker-compose.yml         # Local/released container deployment with persistent storage
-├── .github/workflows/         # CI, release, and multi-architecture image publishing
-├── SPEC.md                   # Primary project specification and open design questions
-├── RESUME_INTAKE_SPEC.md     # Intake-lane companion specification
-├── pyproject.toml            # Python package metadata, dependencies, and FastAPI entry point
-└── uv.lock                   # Locked Python dependency graph
+│   ├── api/                   # FastAPI app, health check, and versioned job-workflow routes
+│   ├── workflow/              # SQLite persistence, durable worker, and job workflow stages
+│   ├── ranking/               # Matching, deterministic scoring, audit ledger, and ranking benchmarks
+│   ├── resume_intake/         # L0–L3 intake, evidence grounding, PII redaction, and ranking adapter
+│   ├── evaluation/            # Fairness evaluation, explanation audits, and L3 NLI training
+│   ├── evaluation_v2/         # Shared evaluation CLI, runner, reporting, and optional LLM judge
+│   │   ├── datasets/          # Bundled JD analysis, ranking demo, and L3 NLI datasets
+│   │   └── suites/            # JD analysis, matching and ranking demo, and efficiency
+│   ├── job_analysis.py        # Draft requirements from a job description
+│   ├── llm.py                 # Shared OpenRouter client and optional local L3 backend
+│   └── file_logging.py        # Operational logging for the API and worker
+├── frontend/                  # React, TypeScript, and Vite HR workspace
+│   └── src/                   # Requirements, intake audit, rankings, and shortlist screens
+├── tests/                     # Python unit and integration tests
+├── synthetic_test_data/       # Smoke-test JD and synthetic fairness and explanation resumes
+├── notebooks/                 # L3 NLI training notebook
+├── eval_outputs/              # Evaluation v2 reports; selected runs are checked in
+├── eval_results/              # Checked-in L3 NLI model comparison
+├── runs/                      # Checked-in fairness and explanation audit results
+├── docs/                      # Design specs, API/UI guides, evaluation docs, and deployment guide
+│   ├── RESUME_INTAKE_SPEC.md  # L0–L3 intake design and trust boundary
+│   └── EVALUATION_V2.md       # Shared evaluation framework guide
+├── deploy/                    # Container entrypoints and Codespaces scripts
+├── .devcontainer/             # GitHub Codespaces configuration
+├── .github/workflows/          # CI, releases, and container image publishing
+├── Dockerfile                 # Single-image build for the frontend, API, and durable worker
+├── docker-compose.yml         # Container deployment with persistent storage
+├── SPEC.md                    # Primary project specification and open design questions
+├── pyproject.toml             # Python package metadata, dependencies, and FastAPI entry point
+└── uv.lock                    # Locked Python dependencies
 ```
 
-Important generated local paths are excluded from Git: `.venv/`, `.ats/`, `frontend/node_modules/`, and `frontend/dist/`. The API and worker create `.ats/workflow.sqlite3` and safe operational logs under `.ats/logs/` by default.
+New evaluation runs under `eval_outputs/` are ignored by Git. Other ignored local paths include `.venv/`, `.ats/`, `frontend/node_modules/`, and `frontend/dist/`. The API and worker create `.ats/workflow.sqlite3` and operational logs under `.ats/logs/` by default.
 
 ## Prerequisites and setup
 
@@ -174,6 +185,16 @@ $env:ATS_API_TARGET = "http://127.0.0.1:8000"
 npm run dev
 ```
 
+### Preview a production build
+
+```powershell
+cd frontend
+npm run build
+npm run preview
+```
+
+`npm run build` type-checks TypeScript and writes `frontend/dist/`. A deployed frontend must serve that directory with an `index.html` fallback for browser routes and forward `/api` to FastAPI on the same origin.
+
 ## What’s implemented
 
 | Module | What it does |
@@ -191,45 +212,6 @@ npm run dev
 | [Shared OpenRouter client](src/agentic_talent_screener/llm.py) | Handles model configuration, structured JSON requests, and retries for transient failures. Used by Job Analysis, the intake security judge and extractor, and `LLMMatcher`. |
 
 The Python handoff is: **JD → draft requirements → human approval**; **resume → verified facts**. The matcher proposes links and the scorer computes each candidate's credit. The job API freezes the eligible pool when HR starts a run and publishes the resulting rank order as a snapshot.
-
-## Repository layout
-
-```text
-src/agentic_talent_screener/
-├── job_analysis.py        # JD-to-draft agent and CLI
-├── llm.py                 # shared OpenRouter client and settings
-├── resume_intake/
-│   ├── pipeline.py        # intake orchestration and CLI
-│   ├── l0_forensics.py    # document checks and visible source spans
-│   ├── l1_injection.py    # injection screening
-│   ├── l2_resume_agent.py # quarantined structured extraction
-│   ├── l3_evidence_verifier.py  # claim verification and evidence levels
-│   ├── contracts.py, grounding.py, hooks.py, risk.py
-│   └── ranking_adapter.py # verified facts and risk metadata → ranking profile
-├── ranking/
-│   ├── schemas.py         # requirements, facts, links, and result types
-│   ├── matching.py        # OpenRouter and static matchers
-│   ├── scorer.py, config.py    # deterministic scoring and configuration
-│   ├── audit.py, eval_harness.py
-│   └── sample_data.py     # synthetic profiles, facts, and preset links
-└── api/
-    ├── app.py, config.py, dependencies.py, workflow_models.py
-    └── routers/           # health and versioned job workflow endpoints
-tests/                     # intake, analysis, matching, ranking, API, and client tests
-frontend/                  # React jobs workspace (TypeScript + Vite)
-synthetic_test_data/       # tiny JD for live smoke tests
-docs/                     # integration guide, ranking docs, and examples
-```
-
-For a production-style frontend bundle:
-
-```powershell
-cd frontend
-npm run build
-npm run preview
-```
-
-`npm run build` type-checks TypeScript and writes `frontend/dist/`. A deployed frontend must serve that directory with an `index.html` fallback for browser routes and forward `/api` to FastAPI on the same origin.
 
 ## Use the application
 
@@ -364,16 +346,15 @@ $env:ATS_VERSION = "0.2.0"
 docker compose up
 ```
 
-The published image is available at `ghcr.io/asinzuar/agentic-talent-screening-platform`. `edge` follows merges to `main`; `latest` follows releases; exact semantic-version tags provide reproducible deployments. The image is published for Linux x86_64 and ARM64, uses CPU-only Torch, and needs about 2 GB RAM for Docling's PDF models (4 GB is recommended).
+The published image is available at `ghcr.io/team-30-ai-ml/agentic-talent-screening-platform`. `edge` follows merges to `main`; `latest` follows releases; exact semantic-version tags provide reproducible deployments. The image is published for Linux x86_64 and ARM64, uses CPU-only Torch, and needs about 2 GB RAM for Docling's PDF models (4 GB is recommended).
 
 ### Hosted deployment and operations
 
-- **Current team deployment:** The hosted HR workspace is available at [https://143.110.248.109.sslip.io/jobs](https://143.110.248.109.sslip.io/jobs). Access requires a configured workflow bearer token; use synthetic or otherwise authorized data until the runtime data-handling policy is finalized.
+- **Current team deployment:** The [hosted HR workspace](https://143.110.248.109.sslip.io/) runs on a DigitalOcean Droplet. GitHub Actions deploys the tested `edge` image over SSH after merges to `main`. See the [Droplet setup and update guide](docs/DEPLOY.md#deploy-to-the-digitalocean-droplet). Sign in with a configured workflow bearer token and use only synthetic or otherwise authorized data until the runtime data-handling policy is finalized.
 - **TLS and exposure:** Place a TLS-terminating reverse proxy in front of the service for an internet-facing installation. Expose only the proxy's HTTPS endpoint; keep the application host, Docker socket, database volume, logs, and `.env` inaccessible to untrusted users.
 - **Health and logs:** Monitor `GET /health` and the container health check. Inspect platform logs with `docker compose logs -f`; application logs are persisted in the `ats-data` volume under `.ats/logs/`.
 - **Updates:** Choose a pinned `ATS_VERSION` for controlled upgrades. Back up the persistent volume, update the image/tag, run the platform's automated tests in a staging environment, then verify `/health`, authenticated UI access, and worker task processing after restart.
 - **GitHub Codespaces:** The included devcontainer starts the platform on private port 8000. Put `OPENROUTER_API_KEY` in a personal Codespaces secret; do not make the forwarded port public when it may contain resumes.
-- **Oracle Cloud sandbox:** The repository includes an Ubuntu/Oracle Always Free deployment kit with Caddy HTTPS and a five-minute update timer. Follow [docs/DEPLOY.md](docs/DEPLOY.md) for the exact VM setup, domain option, token retrieval, and version-pinning instructions.
 
 For release mechanics, the GitHub Actions workflow tests the project, builds the frontend and Docker image, and publishes multi-architecture images. Conventional Commit messages drive release-please versioning; see [docs/DEPLOY.md](docs/DEPLOY.md) for the complete release and deployment procedure.
 
@@ -400,13 +381,14 @@ Keep secrets in environment variables or the git-ignored `.env` file. Never comm
 ## Further documentation
 
 - [SPEC.md](SPEC.md): overall product intent, non-negotiable principles, and open questions.
-- [RESUME_INTAKE_SPEC.md](RESUME_INTAKE_SPEC.md): L0–L3 intake design and trust boundary.
+- [docs/RESUME_INTAKE_SPEC.md](docs/RESUME_INTAKE_SPEC.md): L0–L3 intake design and trust boundary.
+- [docs/EVALUATION_V2.md](docs/EVALUATION_V2.md): shared evaluation runner, suites, and reports.
 - [docs/WEB_UI_API.md](docs/WEB_UI_API.md): endpoint-level workflow API contract.
 - [docs/WEB_UI_FLOWS.md](docs/WEB_UI_FLOWS.md): HR user flows and review states.
 - [docs/DATA_MODEL.md](docs/DATA_MODEL.md): SQLite workflow data model and persistence rules.
 - [docs/RANKING_SPEC.md](docs/RANKING_SPEC.md) and [docs/HR_SCORING_GUIDE.md](docs/HR_SCORING_GUIDE.md): scoring behavior and HR-facing explanation.
 - [docs/integration-testing-guide.md](docs/integration-testing-guide.md): module-level and live model integration tests.
-- [docs/DEPLOY.md](docs/DEPLOY.md): release automation, Docker, Codespaces, and Oracle Cloud deployment instructions.
+- [docs/DEPLOY.md](docs/DEPLOY.md): release automation, Docker, Codespaces, and DigitalOcean deployment instructions.
 - [docs/examples/requirement-profiles.md](docs/examples/requirement-profiles.md): illustrative draft requirement profiles.
 
 ## Team
